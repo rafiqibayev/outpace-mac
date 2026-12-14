@@ -18,21 +18,26 @@ struct ContentView: View {
             let hPad: CGFloat = windowWidth < 760 ? 18 : 34
             let contentWidth = windowWidth - hPad * 2
 
+            // The tracking controls fit in the top bar on wide windows.
+            let controlsInBar = windowWidth >= 1120
+
             VStack(spacing: 0) {
-                TopBar(metrics: chrome, compact: windowWidth < 640)
+                TopBar(metrics: chrome, showControls: controlsInBar)
 
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 0) {
-                        HeaderView(width: contentWidth)
+                        if !controlsInBar {
+                            HeaderView(width: contentWidth)
+                        }
 
                         StatsView(width: contentWidth)
 
-                        Rectangle().fill(p.line).frame(height: 2)
+                        Rectangle().fill(p.border).frame(height: 1)
 
                         legendRow(p: p)
                             .frame(width: contentWidth, alignment: .leading)
-                            .padding(.top, 26)
-                            .padding(.bottom, 16)
+                            .padding(.top, 28)
+                            .padding(.bottom, 18)
 
                         YearGridView(width: contentWidth, hovered: $hovered)
 
@@ -40,14 +45,14 @@ struct ContentView: View {
                             .frame(width: contentWidth)
                             .padding(.top, 14)
 
-                        Rectangle().fill(p.line).frame(height: 2).padding(.vertical, 36)
+                        Rectangle().fill(p.border).frame(height: 1).padding(.top, 34).padding(.bottom, 40)
 
                         TrajectoryChartView()
                             .frame(width: contentWidth)
 
                         footer(p: p)
                             .frame(width: contentWidth)
-                            .padding(.top, 48)
+                            .padding(.top, 56)
                     }
                     .frame(width: contentWidth, alignment: .leading)
                     .padding(.horizontal, hPad)
@@ -62,17 +67,17 @@ struct ContentView: View {
                 .contentShape(Rectangle())
                 .onTapGesture { NSApp.keyWindow?.makeFirstResponder(nil) }
         )
-        .background(WindowConfigurator(metrics: $chrome))
+        .background(WindowConfigurator(barHeight: TopBar.height, metrics: $chrome))
         .overlay { modalLayer(p: p) }
         .overlay(alignment: .bottom) {
             if let message = state.toast {
                 Text(message.uppercased())
                     .font(Mono.font(11, .bold))
                     .tracking(1)
-                    .foregroundStyle(p.text)
+                    .foregroundStyle(p.inkText)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
-                    .brutalBox(p)
+                    .background(p.ink)
                     .padding(.bottom, 26)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -115,24 +120,54 @@ struct ContentView: View {
 
     private func legendRow(p: Palette) -> some View {
         let theme = store.config.theme.color
-        return FlowLayout(spacing: 22, lineSpacing: 10) {
+        return HStack(alignment: .center, spacing: 16) {
+            legendItems(p: p, theme: theme)
+            Spacer(minLength: 0)
+            yearSwitcher(p: p)
+        }
+    }
+
+    private func yearSwitcher(p: Palette) -> some View {
+        HStack(spacing: 6) {
+            Button { state.year -= 1 } label: {
+                Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold))
+            }
+            .buttonStyle(IconButtonStyle(size: 26))
+            .focusable(false)
+            .help("Previous year (←)")
+
+            Text(String(state.year))
+                .font(Mono.font(15, .bold))
+                .foregroundStyle(p.text)
+                .onTapGesture(count: 2) { state.year = Day.currentYear }
+                .help("Double-click to jump to this year")
+
+            Button { state.year += 1 } label: {
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
+            }
+            .buttonStyle(IconButtonStyle(size: 26))
+            .focusable(false)
+            .help("Next year (→)")
+        }
+    }
+
+    private func legendItems(p: Palette, theme: Color) -> some View {
+        FlowLayout(spacing: 22, lineSpacing: 10) {
             legendItem(swatch: AnyView(
                 Rectangle().fill(p.void)
-                    .overlay(Rectangle().strokeBorder(p.faint, lineWidth: 1))
+                    .overlay(Rectangle().strokeBorder(p.field, lineWidth: 1))
             ), text: "Void", color: p.muted)
 
             if store.config.viewMode == .goal {
-                legendItem(swatch: AnyView(Rectangle().fill(p.partial)), text: "Under goal", color: p.muted)
-                legendItem(swatch: AnyView(Rectangle().fill(p.ink)), text: "Goal met", color: p.text)
+                legendItem(swatch: AnyView(Rectangle().fill(p.ink)), text: "Success (goal met)", color: p.text)
             } else {
                 HStack(spacing: 8) {
-                    Caps("Intensity", size: 10, color: p.muted)
+                    Caps("Relative intensity", size: 10, color: p.muted)
                     HStack(spacing: 2) {
                         ForEach([0.2, 0.4, 0.6, 0.8, 1.0], id: \.self) { o in
                             Rectangle().fill(p.ink.opacity(o)).frame(width: 12, height: 12)
                         }
                     }
-                    Caps("×1 → ×4 goal", size: 9, color: p.faint)
                 }
             }
 
@@ -150,9 +185,9 @@ struct ContentView: View {
     // MARK: Footer
 
     private func footer(p: Palette) -> some View {
-        VStack(spacing: 22) {
-            Rectangle().fill(p.border).frame(height: 2)
-            FlowLayout(spacing: 16, lineSpacing: 8) {
+        VStack(spacing: 24) {
+            Rectangle().fill(p.border).frame(height: 1)
+            HStack(spacing: 16) {
                 Button {
                     store.config.theme = store.config.theme.next
                 } label: {
@@ -214,7 +249,7 @@ struct ShortcutsView: View {
                         .font(.system(size: 11, weight: .heavy))
                         .frame(width: 14, height: 14)
                 }
-                .buttonStyle(BrutalButtonStyle(compact: true))
+                .buttonStyle(IconButtonStyle(size: 24))
                 .focusable(false)
             }
             section("Global", rows: global, p: p)
@@ -222,7 +257,7 @@ struct ShortcutsView: View {
         }
         .padding(26)
         .frame(width: 400)
-        .brutalBox(p, shadow: 6)
+        .brutalBox(p, shadow: 4)
     }
 
     private func section(_ title: String, rows: [(String, String)], p: Palette) -> some View {
@@ -235,7 +270,7 @@ struct ShortcutsView: View {
                         .foregroundStyle(p.text)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
-                        .overlay(Rectangle().strokeBorder(p.line, lineWidth: 2))
+                        .background(RoundedRectangle(cornerRadius: 2).fill(p.surface))
                     Spacer()
                     Text(row.1)
                         .font(Mono.font(11, .medium))

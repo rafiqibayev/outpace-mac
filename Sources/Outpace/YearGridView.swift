@@ -11,21 +11,19 @@ struct YearGridView: View {
     @ObservedObject private var state = AppState.shared
     @Environment(\.colorScheme) private var scheme
 
-    private let labelWidth: CGFloat = 14
-    private let labelGap: CGFloat = 6
     private static let weekdays = ["M", "T", "W", "T", "F", "S", "S"]
 
     var body: some View {
         let weeks = Day.gridWeeks(year: state.year)
         let p = Palette(scheme)
 
-        // Horizontal layout if each cell can be at least 12pt wide.
+        // Horizontal layout if each cell can be at least 13pt wide.
         let columns = CGFloat(max(weeks.count, 1))
-        let hSpacing: CGFloat = width > 1200 ? 3 : 2
-        let hCell = floor((width - labelWidth - labelGap - hSpacing * (columns - 1)) / columns)
+        let hSpacing: CGFloat = 2
+        let hCell = (width - hSpacing * (columns - 1)) / columns
 
         Group {
-            if hCell >= 12 {
+            if hCell >= 13 {
                 horizontal(weeks: weeks, cell: hCell, spacing: hSpacing, p: p)
             } else {
                 vertical(weeks: weeks, p: p)
@@ -35,15 +33,7 @@ struct YearGridView: View {
     }
 
     private func horizontal(weeks: [[Date]], cell: CGFloat, spacing: CGFloat, p: Palette) -> some View {
-        HStack(alignment: .top, spacing: labelGap) {
-            VStack(spacing: spacing) {
-                ForEach(0..<7, id: \.self) { i in
-                    Text(Self.weekdays[i])
-                        .font(Mono.font(9, .bold))
-                        .foregroundStyle(p.faint)
-                        .frame(width: labelWidth, height: cell)
-                }
-            }
+        HStack(alignment: .top, spacing: 0) {
             HStack(spacing: spacing) {
                 ForEach(weeks, id: \.first) { week in
                     VStack(spacing: spacing) {
@@ -61,7 +51,7 @@ struct YearGridView: View {
         let perRow = width >= 440 ? 2 : 1
         let columns = CGFloat(7 * perRow)
         let spacing: CGFloat = 3
-        let cell = max(10, min(46, floor((width - spacing * (columns - 1)) / columns)))
+        let cell = max(10, min(46, (width - spacing * (columns - 1)) / columns))
         let rows: [[Date]] = stride(from: 0, to: weeks.count, by: perRow).map { i in
             Array(weeks[i..<min(i + perRow, weeks.count)].joined())
         }
@@ -70,7 +60,7 @@ struct YearGridView: View {
             HStack(spacing: spacing) {
                 ForEach(0..<Int(columns), id: \.self) { i in
                     Text(Self.weekdays[i % 7])
-                        .font(Mono.font(9, .bold))
+                        .font(Mono.font(10, .bold))
                         .foregroundStyle(p.faint)
                         .frame(width: cell)
                 }
@@ -170,17 +160,17 @@ struct DayCellView: View {
     }
 
     private var cell: some View {
-        let corner: CGFloat = 1
+        let corner: CGFloat = size > 16 ? 2 : 1.5
         let bold = shipped || hours > 0 || isToday || isFirstOfMonth
         return ZStack {
             RoundedRectangle(cornerRadius: corner).fill(fill)
             if intensity > 0 {
                 RoundedRectangle(cornerRadius: corner).fill(palette.ink.opacity(intensity))
             }
-            if size >= 15 {
+            if size >= 13 {
                 Text(label)
-                    .font(Mono.font(min(13, isFirstOfMonth ? size * 0.3 : size * 0.4), bold ? .heavy : .medium))
-                    .tracking(-0.5)
+                    .font(Mono.font(min(13, isFirstOfMonth ? size * 0.36 : size * 0.52), bold ? .bold : .medium))
+                    .tracking(isFirstOfMonth ? -0.6 : -0.4)
                     .foregroundStyle(textColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
@@ -194,16 +184,10 @@ struct DayCellView: View {
                     )
             }
         }
-        .overlay {
-            if isHovering {
-                Rectangle().strokeBorder(palette.line, lineWidth: 2)
-            }
-        }
-        .offset(x: isHovering ? -1 : 0, y: isHovering ? -1 : 0)
-        .background {
-            if isHovering { Rectangle().fill(palette.line).offset(x: 2, y: 2) }
-        }
+        .brightness(isHovering ? (palette.dark ? 0.1 : -0.06) : 0)
+        .scaleEffect(isHovering ? 1.1 : 1)
         .zIndex(isHovering ? 1 : 0)
+        .animation(.easeOut(duration: 0.1), value: isHovering)
         .contentShape(Rectangle())
         .onHover { inside in
             isHovering = inside

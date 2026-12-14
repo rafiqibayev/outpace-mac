@@ -4,34 +4,43 @@ import SwiftUI
 /// Where the system's traffic-light buttons sit, so the custom top bar can line up with them.
 struct TrafficLightMetrics: Equatable {
     /// Distance from the window's left edge to just past the zoom (green) button.
-    var leadingInset: CGFloat = 78
-    /// Vertical center of the buttons, measured from the top of the window.
-    var centerY: CGFloat = 16
+    var leadingInset: CGFloat = 92
     var isFullScreen = false
 }
 
-/// Reads the hosting NSWindow, configures it for a full-height custom top bar,
-/// and reports where the traffic lights are.
+/// Configures the hosting NSWindow for a tall, seamless custom top bar:
+/// hides the title, removes the separator, and moves the traffic lights so they
+/// sit vertically centered in the bar.
 struct WindowConfigurator: NSViewRepresentable {
+    let barHeight: CGFloat
     @Binding var metrics: TrafficLightMetrics
 
     func makeNSView(context: Context) -> NSView {
         let view = ProbeView()
-        view.onChange = { m in
-            if m != metrics { DispatchQueue.main.async { metrics = m } }
-        }
+        view.barHeight = barHeight
+        view.onChange = report
         return view
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
-        (nsView as? ProbeView)?.onChange = { m in
-            if m != metrics { DispatchQueue.main.async { metrics = m } }
+        guard let probe = nsView as? ProbeView else { return }
+        probe.onChange = report
+        if probe.barHeight != barHeight {
+            probe.barHeight = barHeight
+            probe.relayout()
         }
     }
 
+    private func report(_ m: TrafficLightMetrics) {
+        if m != metrics { DispatchQueue.main.async { metrics = m } }
+    }
+
     final class ProbeView: NSView {
+        var barHeight: CGFloat = 56
         var onChange: ((TrafficLightMetrics) -> Void)?
         private var observers: [NSObjectProtocol] = []
+        /// Distance of the close button's left edge from the window edge.
+        private let lightsLeading: CGFloat = 20
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -41,40 +50,98 @@ struct WindowConfigurator: NSViewRepresentable {
 
             window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden
+            window.titlebarSeparatorStyle = .none
             window.styleMask.insert(.fullSizeContentView)
             window.isMovableByWindowBackground = false
 
+            // AppKit re-lays out the title bar on these events, so re-apply after each.
             let names: [Notification.Name] = [
                 NSWindow.didResizeNotification,
+                NSWindow.didEndLiveResizeNotification,
                 NSWindow.didEnterFullScreenNotification,
                 NSWindow.didExitFullScreenNotification,
                 NSWindow.didBecomeKeyNotification,
+                NSWindow.didResignKeyNotification,
+                NSWindow.didBecomeMainNotification,
+                NSWindow.didChangeBackingPropertiesNotification,
             ]
             for name in names {
                 observers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
-                    self?.measure()
+                    self?.relayout()
                 })
             }
-            DispatchQueue.main.async { [weak self] in self?.measure() }
+            relayout()
+            DispatchQueue.main.async { [weak self] in self?.relayout() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.relayout() }
         }
 
-        func measure() {
+        override func viewDidChangeEffectiveAppearance() {
+            super.viewDidChangeEffectiveAppearance()
+            DispatchQueue.main.async { [weak self] in self?.relayout() }
+        }
+
+        func relayout() {
             guard let window else { return }
             var m = TrafficLightMetrics()
             m.isFullScreen = window.styleMask.contains(.fullScreen)
-            if let zoom = window.standardWindowButton(.zoomButton),
-               let close = window.standardWindowButton(.closeButton),
-               zoom.superview != nil, !m.isFullScreen {
-                let zoomRect = zoom.convert(zoom.bounds, to: nil)
-                let closeRect = close.convert(close.bounds, to: nil)
-                let windowHeight = window.frame.height
-                m.leadingInset = zoomRect.maxX + 18
-                m.centerY = windowHeight - closeRect.midY
-            } else {
-                m.leadingInset = 20
-                m.centerY = 18
+
+            guard !m.isFullScreen,
+                  let close = window.standardWindowButton(.closeButton),
+                  let mini = window.standardWindowButton(.miniaturizeButton),
+                  let zoom = window.standardWindowButton(.zoomButton),
+                  let titlebarView = close.superview
+            else {
+                m.leadingInset = 24
+                onChange?(m)
+                return
             }
+
+            // Grow the title bar container to the bar's height so the buttons stay clickable.
+            if let container = titlebarContainer(of: titlebarView, in: window),
+               let parent = container.superview {
+                var frame = container.frame
+                frame.size.height = barHeight
+                frame.origin.y = parent.isFlipped ? 0 : parent.bounds.height - barHeight
+                if frame != container.frame { container.frame = frame }
+                for sub in container.subviews where sub.frame.height < barHeight {
+                    var f = sub.frame
+                    f.size.height = barHeight
+                    f.origin.y = 0
+                    sub.frame = f
+                }
+            }
+
+            // Keep the system's own spacing between the three buttons.
+            let spacing = max(mini.frame.minX - close.frame.minX, close.frame.width + 6)
+            let windowHeight = window.frame.height
+            let centerYFromTop = barHeight / 2
+
+            for (i, button) in [close, mini, zoom].enumerated() {
+                guard let sv = button.superview else { continue }
+                let size = button.frame.size
+                let centerInWindow = NSPoint(
+                    x: lightsLeading + size.width / 2 + CGFloat(i) * spacing,
+                    y: windowHeight - centerYFromTop
+                )
+                let center = sv.convert(centerInWindow, from: nil)
+                let origin = NSPoint(x: round(center.x - size.width / 2), y: round(center.y - size.height / 2))
+                if button.frame.origin != origin { button.setFrameOrigin(origin) }
+            }
+
+            let zoomInWindow = zoom.convert(zoom.bounds, to: nil)
+            m.leadingInset = zoomInWindow.maxX + 22
             onChange?(m)
+        }
+
+        /// The topmost ancestor of the title bar that sits directly in the window's frame view.
+        private func titlebarContainer(of view: NSView, in window: NSWindow) -> NSView? {
+            let frameView = window.contentView?.superview
+            var v: NSView? = view
+            while let current = v {
+                if current.superview === frameView { return current }
+                v = current.superview
+            }
+            return nil
         }
 
         deinit {
@@ -108,97 +175,53 @@ struct WindowDragArea: NSViewRepresentable {
 }
 
 /// The app's own top bar, drawn in place of the system title bar.
+/// On wide windows it also carries the tracking controls (like the web app's header).
 struct TopBar: View {
+    static let height: CGFloat = 60
+
     let metrics: TrafficLightMetrics
-    let compact: Bool
+    let showControls: Bool
 
     @ObservedObject private var store = TrackerStore.shared
-    @ObservedObject private var state = AppState.shared
     @AppStorage(Appearance.storageKey) private var appearanceRaw = Appearance.system.rawValue
     @Environment(\.colorScheme) private var scheme
-
-    static let rowHeight: CGFloat = 30
 
     var body: some View {
         let p = Palette(scheme)
         let theme = store.config.theme
-        // Center our row on the traffic lights; keep at least a little breathing room.
-        let topPad = max(0, metrics.centerY - TopBar.rowHeight / 2)
         let appearance = Appearance(rawValue: appearanceRaw) ?? .system
 
-        HStack(spacing: 12) {
-            HStack(spacing: 8) {
-                LogoView(theme: theme).frame(width: 18, height: 18)
+        HStack(spacing: 14) {
+            HStack(spacing: 10) {
+                LogoView(theme: theme).frame(width: 26, height: 26)
                 Text("OUTPACE")
-                    .font(Mono.font(14, .heavy))
-                    .tracking(2)
+                    .font(Mono.font(20, .heavy))
+                    .tracking(-0.5)
                     .foregroundStyle(p.text)
             }
             .allowsHitTesting(false)
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 16)
 
-            // Year switcher
-            HStack(spacing: 0) {
-                Button { state.year -= 1 } label: {
-                    Image(systemName: "chevron.left").font(.system(size: 10, weight: .heavy))
-                        .frame(width: 24, height: 24).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).focusable(false)
-                .help("Previous year (←)")
-
-                Text(String(state.year))
-                    .font(Mono.font(13, .heavy))
-                    .foregroundStyle(p.text)
-                    .frame(minWidth: 44)
-                    .contentShape(Rectangle())
-                    .onTapGesture(count: 2) { state.year = Day.currentYear }
-                    .help("Double-click to jump to this year")
-
-                Button { state.year += 1 } label: {
-                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .heavy))
-                        .frame(width: 24, height: 24).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).focusable(false)
-                .help("Next year (→)")
+            if showControls {
+                ConfigControls()
             }
-            .foregroundStyle(p.text)
-            .overlay(Rectangle().strokeBorder(p.line, lineWidth: 2))
 
             Button {
                 Appearance.set(appearance.next)
                 appearanceRaw = Appearance.current.rawValue
             } label: {
                 Image(systemName: appearance.symbol)
-                    .font(.system(size: 11, weight: .bold))
-                    .frame(width: 24, height: 24)
-                    .contentShape(Rectangle())
+                    .font(.system(size: 15, weight: .medium))
             }
-            .buttonStyle(.plain).focusable(false)
-            .foregroundStyle(p.text)
-            .overlay(Rectangle().strokeBorder(p.line, lineWidth: 2))
+            .buttonStyle(IconButtonStyle())
+            .focusable(false)
             .help("Appearance: \(appearance.rawValue.capitalized)")
-
-            if !compact {
-                Button { state.showShortcuts = true } label: {
-                    Text("?")
-                        .font(Mono.font(12, .heavy))
-                        .frame(width: 24, height: 24)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).focusable(false)
-                .foregroundStyle(p.text)
-                .overlay(Rectangle().strokeBorder(p.line, lineWidth: 2))
-                .help("Keyboard shortcuts")
-            }
         }
-        .frame(height: TopBar.rowHeight)
+        .frame(height: TopBar.height)
         .padding(.leading, metrics.leadingInset)
-        .padding(.trailing, compact ? 14 : 20)
-        .padding(.top, topPad)
-        .padding(.bottom, topPad + 6)
+        .padding(.trailing, 22)
         .background(WindowDragArea())
         .background(p.background)
-        .overlay(alignment: .bottom) { Rectangle().fill(p.line).frame(height: 2) }
     }
 }

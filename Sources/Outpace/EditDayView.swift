@@ -20,8 +20,8 @@ struct EditDayView: View {
 
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(Day.long(day.date).uppercased())
-                    .font(Mono.font(18, .heavy))
+                Text(Day.long(day.date))
+                    .font(Mono.font(19, .bold))
                     .tracking(-0.5)
                     .foregroundStyle(p.text)
                 Spacer()
@@ -30,7 +30,7 @@ struct EditDayView: View {
                         .font(.system(size: 11, weight: .heavy))
                         .frame(width: 14, height: 14)
                 }
-                .buttonStyle(BrutalButtonStyle(compact: true))
+                .buttonStyle(IconButtonStyle(size: 26))
                 .focusable(false)
             }
             .padding(.bottom, 24)
@@ -109,7 +109,7 @@ struct EditDayView: View {
         }
         .padding(26)
         .frame(width: 400)
-        .brutalBox(p, shadow: 6)
+        .brutalBox(p, shadow: 4)
         .onAppear {
             hoursText = Fmt.hours(entry.hours)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {

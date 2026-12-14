@@ -78,59 +78,29 @@ struct TrajectoryChartView: View {
         let selected = nearest(to: selection, in: series.points)
 
         VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .center) {
-                Text("\(String(state.year)) TRAJECTORY")
-                    .font(Mono.font(15, .heavy))
-                    .tracking(1)
-                    .foregroundStyle(p.text)
-                    .lineLimit(1)
-
-                Spacer(minLength: 12)
-
-                HStack(spacing: 0) {
-                    ForEach(ChartMode.allCases, id: \.self) { m in
-                        Button {
-                            mode = m
-                        } label: {
-                            Text(m.rawValue.uppercased())
-                                .font(Mono.font(10, .bold))
-                                .tracking(1)
-                                .foregroundStyle(mode == m ? p.inkText : p.text)
-                                .padding(.horizontal, 10)
-                                .frame(height: 26)
-                                .background(mode == m ? p.ink : p.background)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .focusable(false)
-                        if m != .build {
-                            Rectangle().fill(p.line).frame(width: 2, height: 26)
+            FlowLayout(spacing: 20, lineSpacing: 10) {
+                HStack(spacing: 14) {
+                    Text("\(String(state.year)) TRAJECTORY")
+                        .font(Mono.font(11, .bold))
+                        .tracking(1.8)
+                        .foregroundStyle(p.muted)
+                    HStack(spacing: 8) {
+                        ForEach(ChartMode.allCases, id: \.self) { m in
+                            Button {
+                                mode = m
+                            } label: {
+                                Text("[ \(m.rawValue.uppercased()) ]")
+                                    .font(Mono.font(11, .bold))
+                                    .tracking(1)
+                                    .foregroundStyle(mode == m ? p.text : p.faint)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .focusable(false)
                         }
                     }
                 }
-                .brutalBox(p, shadow: 3)
-            }
-
-            FlowLayout(spacing: 20, lineSpacing: 8) {
-                if mode != .build, let avg = series.average {
-                    HStack(spacing: 6) {
-                        Rectangle()
-                            .stroke(style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                            .foregroundStyle(p.muted)
-                            .frame(width: 18, height: 1)
-                        Caps("avg \(Fmt.hours(avg.rounded(toPlaces: 1)))h / \(mode == .weekly ? "week" : "day")", size: 9)
-                    }
-                }
-                if mode == .build {
-                    Caps("Hours accumulated per build · resets each time you ship", size: 9)
-                }
-                HStack(spacing: 6) {
-                    Rectangle()
-                        .fill(theme.opacity(0.25))
-                        .overlay(Rectangle().strokeBorder(theme, lineWidth: 2))
-                        .frame(width: 10, height: 10)
-                    Caps("Shipped", size: 9, color: theme)
-                }
+                legend(series: series, p: p, theme: theme)
             }
 
             Chart {
@@ -146,15 +116,15 @@ struct TrajectoryChartView: View {
                             endPoint: .bottom
                         )
                     )
-                    .interpolationMethod(.linear)
+                    .interpolationMethod(mode == .build ? InterpolationMethod.linear : InterpolationMethod.monotone)
 
                     LineMark(
                         x: .value("Date", pt.date, unit: .day),
                         y: .value("Hours", pt.hours)
                     )
                     .foregroundStyle(theme)
-                    .lineStyle(StrokeStyle(lineWidth: 2))
-                    .interpolationMethod(.linear)
+                    .lineStyle(StrokeStyle(lineWidth: 1.6))
+                    .interpolationMethod(mode == .build ? InterpolationMethod.linear : InterpolationMethod.monotone)
                 }
 
                 ForEach(series.points.filter { $0.output }) { pt in
@@ -166,8 +136,7 @@ struct TrajectoryChartView: View {
                         y: .value("Hours", pt.hours)
                     )
                     .foregroundStyle(theme)
-                    .symbolSize(46)
-                    .symbol(.square)
+                    .symbolSize(28)
                 }
 
                 if mode != .build, let avg = series.average {
@@ -216,6 +185,26 @@ struct TrajectoryChartView: View {
         }
     }
 
+    private func legend(series: ChartSeries, p: Palette, theme: Color) -> some View {
+        HStack(spacing: 18) {
+            if mode == .build {
+                Caps("Hours per build · resets when you ship", size: 9, color: p.faint)
+            } else if let avg = series.average {
+                HStack(spacing: 6) {
+                    Rectangle()
+                        .stroke(style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                        .foregroundStyle(p.muted)
+                        .frame(width: 16, height: 1)
+                    Caps("Avg pace \(Fmt.hours(avg.rounded(toPlaces: 1)))h/\(mode == .weekly ? "wk" : "day")", size: 9, color: p.muted)
+                }
+            }
+            HStack(spacing: 6) {
+                Circle().strokeBorder(theme, lineWidth: 1.5).frame(width: 9, height: 9)
+                Caps("Shipped", size: 9, color: theme)
+            }
+        }
+    }
+
     private func nearest(to date: Date?, in points: [ChartPoint]) -> ChartPoint? {
         guard let date, !points.isEmpty else { return nil }
         return points.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }
@@ -251,7 +240,6 @@ struct TrajectoryChartView: View {
         }
         .padding(10)
         .background(Color(hex: 0x0A0A0A))
-        .overlay(Rectangle().strokeBorder(theme, lineWidth: 2))
-        .background(Rectangle().fill(theme).offset(x: 3, y: 3))
+        .overlay(Rectangle().strokeBorder(Color(hex: 0x404040), lineWidth: 1))
     }
 }

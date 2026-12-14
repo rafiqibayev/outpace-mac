@@ -66,7 +66,10 @@ struct Palette {
     var text: Color { dark ? .white : Color(hex: 0x0A0A0A) }
     var muted: Color { dark ? Color(hex: 0x737373) : Color(hex: 0x9CA3AF) }
     var faint: Color { dark ? Color(hex: 0x525252) : Color(hex: 0xC4C7CC) }
-    var border: Color { dark ? Color(hex: 0x262626) : Color(hex: 0xE5E7EB) }
+    /// Hairline dividers
+    var border: Color { dark ? Color(hex: 0x1F1F1F) : Color(hex: 0xEEEFF1) }
+    /// Input outlines
+    var field: Color { dark ? Color(hex: 0x262626) : Color(hex: 0xE5E7EB) }
     /// Heavy brutalist outline + hard shadow
     var line: Color { dark ? Color(hex: 0xE5E5E5) : Color(hex: 0x0A0A0A) }
 }
@@ -74,7 +77,7 @@ struct Palette {
 // MARK: - Brutalist building blocks
 
 extension View {
-    /// 2px outline with a hard offset shadow, no rounded corners.
+    /// 2px outline with a hard offset shadow, no rounded corners. Used for modals only.
     func brutalBox(_ p: Palette, fill: Color? = nil, border: Color? = nil, shadow: CGFloat = 4, lineWidth: CGFloat = 2) -> some View {
         self
             .background(fill ?? p.background)
@@ -87,7 +90,7 @@ extension View {
     }
 }
 
-/// Box button that "presses down" into its shadow.
+/// Flat button: solid fill or 2px outline, square corners, no shadow (like the web app).
 struct BrutalButtonStyle: ButtonStyle {
     var filled = false
     var tint: Color? = nil
@@ -97,22 +100,48 @@ struct BrutalButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let p = Palette(scheme)
         let accent = tint ?? p.line
-        let pressed = configuration.isPressed
-        let shadow: CGFloat = compact ? 2 : 3
         configuration.label
             .font(Mono.font(compact ? 10 : 11, .bold))
-            .tracking(1)
+            .tracking(1.2)
             .textCase(.uppercase)
-            .padding(.horizontal, compact ? 8 : 14)
-            .padding(.vertical, compact ? 5 : 8)
+            .padding(.horizontal, compact ? 8 : 18)
+            .padding(.vertical, compact ? 5 : 9)
             .foregroundStyle(filled ? (tint == nil ? p.inkText : Color.white) : accent)
-            .background(filled ? accent : p.background)
-            .overlay(Rectangle().strokeBorder(accent, lineWidth: 2))
-            .offset(x: pressed ? shadow : 0, y: pressed ? shadow : 0)
-            .background(
-                Rectangle().fill(accent).offset(x: shadow, y: shadow)
-            )
+            .background(filled ? accent : Color.clear)
+            .overlay {
+                if !filled { Rectangle().strokeBorder(accent, lineWidth: 2) }
+            }
+            .opacity(configuration.isPressed ? 0.75 : 1)
             .contentShape(Rectangle())
+    }
+}
+
+/// Borderless icon button with a soft hover square.
+struct IconButtonStyle: ButtonStyle {
+    var size: CGFloat = 32
+    @Environment(\.colorScheme) private var scheme
+
+    func makeBody(configuration: Configuration) -> some View {
+        IconButtonBody(configuration: configuration, size: size, palette: Palette(scheme))
+    }
+
+    private struct IconButtonBody: View {
+        let configuration: ButtonStyleConfiguration
+        let size: CGFloat
+        let palette: Palette
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .foregroundStyle(hovering ? palette.text : palette.muted)
+                .frame(width: size, height: size)
+                .background(
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(hovering || configuration.isPressed ? palette.surface : Color.clear)
+                )
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
+        }
     }
 }
 
@@ -137,17 +166,23 @@ struct Caps: View {
     }
 }
 
+/// The web app's ± buttons: 2px outlined square.
 struct SquareIconButton: View {
     let systemImage: String
     let action: () -> Void
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        let p = Palette(scheme)
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 12, weight: .heavy))
-                .frame(width: 18, height: 18)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(p.text)
+                .frame(width: 36, height: 36)
+                .overlay(Rectangle().strokeBorder(p.line, lineWidth: 2))
+                .contentShape(Rectangle())
         }
-        .buttonStyle(BrutalButtonStyle())
+        .buttonStyle(.plain)
         .focusable(false)
     }
 }
