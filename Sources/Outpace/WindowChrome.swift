@@ -180,7 +180,23 @@ struct TopBar: View {
     static let height: CGFloat = 60
 
     let metrics: TrafficLightMetrics
-    let showControls: Bool
+    /// Whether the Input / Hours / Output fields fit next to the logo (computed by the parent).
+    let showFields: Bool
+
+    static let logoBlockWidth: CGFloat = 26 + 10 + 86
+    static let trailingPadding: CGFloat = 22
+    static let itemSpacing: CGFloat = 14
+    static let themeButtonWidth: CGFloat = 32
+    /// Measured at runtime; a close default until then.
+    static let modeSwitchEstimate: CGFloat = 210
+
+    /// Total width the bar needs to show everything on one line.
+    static func widthNeeded(leadingInset: CGFloat, modeSwitchWidth: CGFloat, config: AppConfig) -> CGFloat {
+        leadingInset + logoBlockWidth + 32 /* minimum gap */
+            + modeSwitchWidth + itemSpacing
+            + FieldRow.totalWidth(config) + itemSpacing
+            + themeButtonWidth + trailingPadding
+    }
 
     @ObservedObject private var store = TrackerStore.shared
     @AppStorage(Appearance.storageKey) private var appearanceRaw = Appearance.system.rawValue
@@ -191,7 +207,7 @@ struct TopBar: View {
         let theme = store.config.theme
         let appearance = Appearance(rawValue: appearanceRaw) ?? .system
 
-        HStack(spacing: 14) {
+        HStack(spacing: TopBar.itemSpacing) {
             HStack(spacing: 10) {
                 LogoView(theme: theme).frame(width: 26, height: 26)
                 Text("OUTPACE")
@@ -201,10 +217,15 @@ struct TopBar: View {
             }
             .allowsHitTesting(false)
 
-            Spacer(minLength: 16)
+            Spacer(minLength: 8)
 
-            if showControls {
-                ConfigControls()
+            ModeSwitch()
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
+                    if abs(AppState.shared.modeSwitchWidth - w) > 0.5 { AppState.shared.modeSwitchWidth = w }
+                }
+
+            if showFields {
+                FieldRow()
             }
 
             Button {
@@ -220,7 +241,7 @@ struct TopBar: View {
         }
         .frame(height: TopBar.height)
         .padding(.leading, metrics.leadingInset)
-        .padding(.trailing, 22)
+        .padding(.trailing, TopBar.trailingPadding)
         .background(WindowDragArea())
         .background(p.background)
     }

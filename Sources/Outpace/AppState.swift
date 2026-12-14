@@ -19,6 +19,8 @@ final class AppState: ObservableObject {
     @Published var toast: String?
     /// True while the note field in the day editor has keyboard focus.
     var noteFocused = false
+    /// Measured width of the Goal/Intensity switch in the top bar.
+    @Published var modeSwitchWidth: CGFloat = TopBar.modeSwitchEstimate
 
     func showToast(_ message: String) {
         withAnimation(.easeOut(duration: 0.2)) { toast = message }

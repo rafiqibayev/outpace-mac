@@ -1,27 +1,18 @@
 import SwiftUI
 
-/// Goal/Intensity switch + Input / Hours / Output fields, styled like the web app's header.
-/// Lives in the top bar on wide windows and in `HeaderView` (below it) on narrow ones.
-struct ConfigControls: View {
-    var body: some View {
-        HStack(spacing: 14) {
-            ModeSwitch()
-            FieldRow()
-        }
-    }
-}
-
-/// Narrow-window version: the same controls, wrapping onto new lines as needed.
+/// Input / Hours / Output fields shown below the top bar when they don't fit in it.
+/// Right-aligned, so they sit under their usual spot.
 struct HeaderView: View {
     let width: CGFloat
 
     var body: some View {
-        FlowLayout(spacing: 14, lineSpacing: 18) {
-            ModeSwitch()
-            FieldRow()
+        FlowLayout(spacing: 12, lineSpacing: 18, alignment: .trailing) {
+            FieldRow.Input()
+            FieldRow.Hours()
+            FieldRow.Output()
         }
-        .frame(width: width, alignment: .leading)
-        .padding(.top, 14)
+        .frame(width: width, alignment: .trailing)
+        .padding(.top, 16)
         .padding(.bottom, 4)
     }
 }
@@ -74,41 +65,64 @@ struct ModeSwitch: View {
     }
 }
 
-private struct FieldRow: View {
-    @ObservedObject private var store = TrackerStore.shared
+/// Input / Hours / Output fields.
+struct FieldRow: View {
+    static let spacing: CGFloat = 12
+    static let hoursWidth: CGFloat = 72
 
     var body: some View {
-        let theme = store.config.theme.color
-        HStack(spacing: 12) {
-            CaptionedField(caption: "Input", width: textWidth(store.config.inputLabel)) {
-                TextField("", text: limited(\.inputLabel))
-            }
-            CaptionedField(caption: "Hours", width: 72) {
-                TextField("", value: goalBinding, format: .number)
-            }
-            .help("Daily goal in hours")
-            CaptionedField(caption: "Output", tint: theme, width: textWidth(store.config.outputLabel)) {
-                TextField("", text: limited(\.outputLabel))
+        HStack(spacing: FieldRow.spacing) {
+            Input()
+            Hours()
+            Output()
+        }
+    }
+
+    /// Exact width of the row for the given labels (all field widths are fixed).
+    static func totalWidth(_ config: AppConfig) -> CGFloat {
+        textWidth(config.inputLabel) + hoursWidth + textWidth(config.outputLabel) + spacing * 2
+    }
+
+    static func textWidth(_ text: String) -> CGFloat {
+        min(240, max(108, CGFloat(text.count) * 8.2 + 34))
+    }
+
+    struct Input: View {
+        @ObservedObject private var store = TrackerStore.shared
+        var body: some View {
+            CaptionedField(caption: "Input", width: FieldRow.textWidth(store.config.inputLabel)) {
+                TextField("", text: Binding(
+                    get: { store.config.inputLabel },
+                    set: { store.config.inputLabel = String($0.prefix(30)) }
+                ))
             }
         }
     }
 
-    private func textWidth(_ text: String) -> CGFloat {
-        min(240, max(108, CGFloat(text.count) * 8.2 + 34))
+    struct Hours: View {
+        @ObservedObject private var store = TrackerStore.shared
+        var body: some View {
+            CaptionedField(caption: "Hours", width: FieldRow.hoursWidth) {
+                TextField("", value: Binding(
+                    get: { store.config.dailyGoal },
+                    set: { store.config.dailyGoal = min(24, max(0.1, $0)) }
+                ), format: .number)
+            }
+            .help("Daily goal in hours")
+        }
     }
 
-    private func limited(_ keyPath: WritableKeyPath<AppConfig, String>) -> Binding<String> {
-        Binding(
-            get: { store.config[keyPath: keyPath] },
-            set: { store.config[keyPath: keyPath] = String($0.prefix(30)) }
-        )
-    }
-
-    private var goalBinding: Binding<Double> {
-        Binding(
-            get: { store.config.dailyGoal },
-            set: { store.config.dailyGoal = min(24, max(0.1, $0)) }
-        )
+    struct Output: View {
+        @ObservedObject private var store = TrackerStore.shared
+        var body: some View {
+            CaptionedField(caption: "Output", tint: store.config.theme.color,
+                           width: FieldRow.textWidth(store.config.outputLabel)) {
+                TextField("", text: Binding(
+                    get: { store.config.outputLabel },
+                    set: { store.config.outputLabel = String($0.prefix(30)) }
+                ))
+            }
+        }
     }
 }
 

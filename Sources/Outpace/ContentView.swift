@@ -17,15 +17,19 @@ struct ContentView: View {
             let hPad: CGFloat = windowWidth < 760 ? 18 : 34
             let contentWidth = windowWidth - hPad * 2
 
-            // The tracking controls fit in the top bar on wide windows.
-            let controlsInBar = windowWidth >= 1120
+            // The Input/Hours/Output fields stay in the top bar while they actually fit.
+            let fieldsInBar = windowWidth >= TopBar.widthNeeded(
+                leadingInset: chrome.leadingInset,
+                modeSwitchWidth: state.modeSwitchWidth,
+                config: store.config
+            )
 
             VStack(spacing: 0) {
-                TopBar(metrics: chrome, showControls: controlsInBar)
+                TopBar(metrics: chrome, showFields: fieldsInBar)
 
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 0) {
-                        if !controlsInBar {
+                        if !fieldsInBar {
                             HeaderView(width: contentWidth)
                         }
 
@@ -57,7 +61,7 @@ struct ContentView: View {
                     .padding(.horizontal, hPad)
                     .padding(.bottom, 32)
                 }
-                .scrollIndicators(.automatic)
+                .scrollIndicators(.never)
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }

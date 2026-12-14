@@ -211,6 +211,7 @@ struct LogoView: View {
 struct FlowLayout: Layout {
     var spacing: CGFloat = 12
     var lineSpacing: CGFloat = 14
+    var alignment: HorizontalAlignment = .leading
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let maxWidth = proposal.width ?? .infinity
@@ -224,7 +225,7 @@ struct FlowLayout: Layout {
         let rows = arrange(maxWidth: bounds.width, subviews: subviews)
         var y = bounds.minY
         for row in rows {
-            var x = bounds.minX
+            var x = alignment == .trailing ? bounds.maxX - row.width : bounds.minX
             for item in row.items {
                 subviews[item.index].place(
                     at: CGPoint(x: x, y: y + (row.height - item.size.height) / 2),

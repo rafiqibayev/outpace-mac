@@ -1,107 +1,176 @@
 import AppKit
 import SwiftUI
 
-/// GitHub-style year grid: one column per week, Monday on top.
-/// Cells always fill the available width; day numbers hide when cells get too small.
+/// Year grid.
+/// Wide windows: GitHub-style, one column per week, Monday on top (numbers hide when cells get small).
+/// Narrow windows: calendar-style rows of weeks, so days stay big enough to click.
 struct YearGridView: View {
     let width: CGFloat
 
     @ObservedObject private var store = TrackerStore.shared
     @ObservedObject private var state = AppState.shared
     @Environment(\.colorScheme) private var scheme
-    @State private var hover: HoverTarget?
+    /// Mouse position lives in a non-observed object so cursor movement only redraws the card layer.
+    @State private var tracker = HoverTracker()
+    /// Changes only when the cursor crosses into another day.
+    @State private var hoveredDate: Date?
 
-    struct HoverTarget: Equatable {
-        let date: Date
-        /// Top-center of the hovered cell, in grid coordinates.
-        let anchor: CGPoint
-    }
-
-    static let spacing: CGFloat = 2
-    /// Below this cell size the numbers are unreadable, so only colors are shown.
     static let minLabelSize: CGFloat = 15
+    /// Below this horizontal cell size, switch to the calendar layout.
+    static let minHorizontalCell: CGFloat = 12
+    private static let weekdays = ["M", "T", "W", "T", "F", "S", "S"]
+
+    /// Geometry of whichever layout is active: maps a point to a day and back.
+    struct GridGeometry {
+        let cell: CGFloat
+        let spacing: CGFloat
+        /// rows[r][c] = date at row r, column c
+        let rows: [[Date]]
+        let gridTop: CGFloat
+
+        func date(at point: CGPoint) -> (date: Date, row: Int, col: Int)? {
+            let step = cell + spacing
+            let y = point.y - gridTop
+            guard point.x >= 0, y >= 0 else { return nil }
+            let col = Int(point.x / step)
+            let row = Int(y / step)
+            guard row < rows.count, col < rows[row].count else { return nil }
+            // Ignore the gaps between cells.
+            guard point.x - CGFloat(col) * step <= cell, y - CGFloat(row) * step <= cell else { return nil }
+            return (rows[row][col], row, col)
+        }
+
+        func cellTop(row: Int) -> CGFloat { gridTop + CGFloat(row) * (cell + spacing) }
+        var height: CGFloat { gridTop + CGFloat(rows.count) * (cell + spacing) - spacing }
+    }
 
     var body: some View {
         let weeks = Day.gridWeeks(year: state.year)
         let p = Palette(scheme)
-        let spacing = Self.spacing
-        let columns = CGFloat(max(weeks.count, 1))
-        let cell = max(4, (width - spacing * (columns - 1)) / columns)
-        let today = Day.today
-        let config = store.config
+        let geo = layout(weeks: weeks)
+        let horizontal = geo.gridTop == 0
+        let year = state.year
 
-        HStack(alignment: .top, spacing: spacing) {
-            ForEach(Array(weeks.enumerated()), id: \.element.first) { w, week in
-                VStack(spacing: spacing) {
-                    ForEach(Array(week.enumerated()), id: \.element) { d, date in
-                        let key = Day.key(date)
-                        let anchor = CGPoint(
-                            x: CGFloat(w) * (cell + spacing) + cell / 2,
-                            y: CGFloat(d) * (cell + spacing)
-                        )
-                        DayCellView(
-                            date: date,
-                            entry: store.data[key],
-                            inYear: Day.year(of: date) == state.year,
-                            isToday: date == today,
-                            config: config,
-                            size: cell,
-                            showLabel: cell >= Self.minLabelSize,
-                            palette: p,
-                            onTap: { cmd in
-                                NSApp.keyWindow?.makeFirstResponder(nil)
-                                let shipped = store.entry(key).output
-                                state.edit(date, focusNote: cmd && shipped)
-                            },
-                            onHover: { inside in
-                                if inside {
-                                    hover = HoverTarget(date: date, anchor: anchor)
-                                } else if hover?.date == date {
-                                    hover = nil
-                                }
-                            }
-                        )
-                        .frame(width: cell, height: cell)
+        VStack(alignment: .leading, spacing: 0) {
+            if !horizontal {
+                HStack(spacing: geo.spacing) {
+                    ForEach(0..<(geo.rows.first?.count ?? 7), id: \.self) { i in
+                        Text(Self.weekdays[i % 7])
+                            .font(Mono.font(10, .bold))
+                            .foregroundStyle(p.faint)
+                            .frame(width: geo.cell)
+                    }
+                }
+                .frame(height: geo.gridTop, alignment: .top)
+            }
+            VStack(alignment: .leading, spacing: geo.spacing) {
+                ForEach(Array(geo.rows.enumerated()), id: \.offset) { _, row in
+                    HStack(spacing: geo.spacing) {
+                        ForEach(row, id: \.self) { date in
+                            cellView(date, size: geo.cell, hovered: date == hoveredDate, p: p)
+                        }
                     }
                 }
             }
         }
-        .frame(width: width, alignment: .leading)
-        .overlay(alignment: .topLeading) {
-            if let hover, state.editing == nil {
-                DayHoverCard(date: hover.date)
-                    .modifier(TooltipPlacement(anchor: hover.anchor, containerWidth: width))
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
+        .frame(width: width, height: geo.height, alignment: .topLeading)
+        .contentShape(Rectangle())
+        .onContinuousHover(coordinateSpace: .local) { phase in
+            switch phase {
+            case .active(let point):
+                let hit = geo.date(at: point)
+                let date = hit.flatMap { Day.year(of: $0.date) == year ? $0.date : nil }
+                tracker.point = date == nil ? nil : point
+                tracker.top = hit.map { geo.cellTop(row: $0.row) } ?? 0
+                if date != hoveredDate { hoveredDate = date }
+            case .ended:
+                tracker.point = nil
+                if hoveredDate != nil { hoveredDate = nil }
             }
         }
-        .animation(.easeOut(duration: 0.08), value: hover)
+        .overlay(alignment: .topLeading) {
+            if let date = hoveredDate, state.editing == nil {
+                HoverCardLayer(tracker: tracker, date: date, gridWidth: width)
+            }
+        }
+        .onChange(of: state.year) { _, _ in hoveredDate = nil; tracker.point = nil }
         .zIndex(1)
     }
+
+    /// Builds rows for the active layout. Horizontal: 7 rows (weekdays) x N weeks.
+    private func layout(weeks: [[Date]]) -> GridGeometry {
+        let hSpacing: CGFloat = 2
+        let columns = CGFloat(max(weeks.count, 1))
+        let hCell = (width - hSpacing * (columns - 1)) / columns
+        if hCell >= Self.minHorizontalCell {
+            let rows = (0..<7).map { d in weeks.map { $0[d] } }
+            return GridGeometry(cell: hCell, spacing: hSpacing, rows: rows, gridTop: 0)
+        }
+        // Calendar layout: two weeks per row when there's room, else one.
+        let perRow = width >= 420 ? 2 : 1
+        let vColumns = CGFloat(7 * perRow)
+        let vSpacing: CGFloat = 3
+        let vCell = (width - vSpacing * (vColumns - 1)) / vColumns
+        let rows: [[Date]] = stride(from: 0, to: weeks.count, by: perRow).map { i in
+            Array(weeks[i..<min(i + perRow, weeks.count)].joined())
+        }
+        return GridGeometry(cell: vCell, spacing: vSpacing, rows: rows, gridTop: 22)
+    }
+
+    private func cellView(_ date: Date, size: CGFloat, hovered: Bool, p: Palette) -> some View {
+        let key = Day.key(date)
+        return DayCellView(
+            date: date,
+            entry: store.data[key],
+            inYear: Day.year(of: date) == state.year,
+            isToday: date == Day.today,
+            config: store.config,
+            size: size,
+            showLabel: size >= Self.minLabelSize,
+            isHovering: hovered,
+            palette: p,
+            onTap: { cmd in
+                NSApp.keyWindow?.makeFirstResponder(nil)
+                let shipped = store.entry(key).output
+                state.edit(date, focusNote: cmd && shipped)
+            }
+        )
+        .frame(width: size, height: size)
+    }
+
 }
 
-/// Places a tooltip above an anchor point, kept inside the container horizontally,
-/// with its pointer still aimed at the anchor.
-struct TooltipPlacement: ViewModifier {
-    let anchor: CGPoint
-    let containerWidth: CGFloat
-    static let width: CGFloat = 230
+final class HoverTracker: ObservableObject {
+    @Published var point: CGPoint?
+    /// Top of the hovered day's row, in grid coordinates.
+    @Published var top: CGFloat = 0
+}
 
-    func body(content: Content) -> some View {
-        let w = TooltipPlacement.width
-        let left = min(max(anchor.x - w / 2, -8), containerWidth - w + 8)
-        let pointerOffset = anchor.x - (left + w / 2)
-        return VStack(spacing: 0) {
-            content
-            TooltipPointer()
-                .fill(Color(hex: 0x171717))
-                .overlay(TooltipPointer().stroke(Color(hex: 0x404040), lineWidth: 1))
-                .frame(width: 12, height: 6)
-                .offset(x: pointerOffset, y: -1)
+/// The hover card: horizontally follows the cursor, sits just above the hovered day's row.
+private struct HoverCardLayer: View {
+    @ObservedObject var tracker: HoverTracker
+    let date: Date
+    let gridWidth: CGFloat
+    @State private var cardHeight: CGFloat = 96
+
+    var body: some View {
+        if let point = tracker.point {
+            let w = DayHoverCard.width
+            let left = min(max(point.x - w / 2, -8), gridWidth - w + 8)
+            let pointerX = min(max(point.x - left, 12), w - 12)
+            VStack(alignment: .leading, spacing: 0) {
+                DayHoverCard(date: date)
+                TooltipPointer()
+                    .fill(Color(hex: 0x171717))
+                    .overlay(TooltipPointer().stroke(Color(hex: 0x404040), lineWidth: 1))
+                    .frame(width: 12, height: 6)
+                    .offset(x: pointerX - 6, y: -1)
+            }
+            .frame(width: w, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
+            .offset(x: left, y: tracker.top - cardHeight - 2)
+            .allowsHitTesting(false)
         }
-        .frame(width: w)
-        .alignmentGuide(.leading) { _ in -left }
-        .alignmentGuide(.top) { d in d.height + 4 - anchor.y }
     }
 }
 
@@ -117,6 +186,7 @@ private struct TooltipPointer: Shape {
 
 /// Dark info card, like the web app's grid tooltip.
 struct DayHoverCard: View {
+    static let width: CGFloat = 230
     let date: Date
     @ObservedObject private var store = TrackerStore.shared
 
@@ -158,7 +228,7 @@ struct DayHoverCard: View {
             }
         }
         .padding(12)
-        .frame(width: TooltipPlacement.width, alignment: .leading)
+        .frame(width: DayHoverCard.width, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 3).fill(Color(hex: 0x171717)))
         .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color(hex: 0x404040), lineWidth: 1))
         .shadow(color: .black.opacity(0.45), radius: 14, y: 8)
@@ -182,11 +252,10 @@ struct DayCellView: View {
     let config: AppConfig
     let size: CGFloat
     let showLabel: Bool
+    let isHovering: Bool
     let palette: Palette
     let onTap: (_ commandKey: Bool) -> Void
-    let onHover: (Bool) -> Void
 
-    @State private var isHovering = false
     @State private var pulse = false
 
     var body: some View {
@@ -267,10 +336,6 @@ struct DayCellView: View {
         .animation(.easeOut(duration: 0.1), value: isHovering)
         .contentShape(Rectangle())
         .pointingHand()
-        .onHover { inside in
-            isHovering = inside
-            onHover(inside)
-        }
         .onTapGesture {
             onTap(NSEvent.modifierFlags.contains(.command))
         }
