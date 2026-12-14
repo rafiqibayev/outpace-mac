@@ -41,7 +41,6 @@ if xcrun actool Resources/AppIcon.icon --compile "$ACT_OUT" --app-icon AppIcon \
      --platform macosx --target-device mac --minimum-deployment-target 14.0 \
      --output-partial-info-plist "$ACT_OUT/partial.plist" --output-format human-readable-text; then
   [ -f "$ACT_OUT/Assets.car" ] && cp "$ACT_OUT/Assets.car" "$APP/Contents/Resources/"
-  [ -f "$ACT_OUT/AppIcon.icns" ] && cp "$ACT_OUT/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
   ls -la "$ACT_OUT"
 else
   echo "warning: actool could not compile AppIcon.icon; using the flat AppIcon.icns"
