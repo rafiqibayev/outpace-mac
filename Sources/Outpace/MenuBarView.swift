@@ -17,13 +17,13 @@ struct MenuBarView: View {
             HStack(spacing: 8) {
                 LogoView(theme: store.config.theme).frame(width: 18, height: 18)
                 Text(Day.weekday(Day.today))
-                    .font(.system(size: 13, weight: .bold))
+                    .font(Mono.font(13, .bold))
                 Spacer()
             }
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(store.config.inputLabel.uppercased())
-                    .font(.system(size: 9, weight: .bold))
+                    .font(Mono.font(9, .bold))
                     .tracking(1.2)
                     .foregroundStyle(.secondary)
                 HStack(spacing: 10) {
@@ -31,14 +31,14 @@ struct MenuBarView: View {
                         Image(systemName: "minus").frame(width: 22, height: 18)
                     }
                     Text("\(Fmt.hours(e.hours))h")
-                        .font(.system(size: 22, weight: .bold))
+                        .font(Mono.font(22, .bold))
                         .frame(minWidth: 64)
                     Button { store.adjustHours(key, by: 0.5) } label: {
                         Image(systemName: "plus").frame(width: 22, height: 18)
                     }
                     Spacer()
                     Text(met ? "✓ GOAL" : "GOAL \(Fmt.hours(store.config.dailyGoal))H")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(Mono.font(9, .bold))
                         .tracking(1)
                         .foregroundStyle(met ? Color.primary : Color.secondary)
                 }
@@ -49,7 +49,7 @@ struct MenuBarView: View {
                 set: { _ in store.toggleOutput(key) }
             )) {
                 Text(store.config.outputLabel)
-                    .font(.system(size: 12, weight: .bold))
+                    .font(Mono.font(12, .bold))
                     .foregroundStyle(theme)
             }
             .toggleStyle(.checkbox)
@@ -68,7 +68,7 @@ struct MenuBarView: View {
                 Text(build.shippedToday
                      ? "⚡ Shipped today"
                      : "Current build: \(Fmt.hours(build.hours.rounded(toPlaces: 1)))h")
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .font(Mono.font(11, .medium))
                     .foregroundStyle(.secondary)
                 Spacer()
             }
@@ -134,7 +134,7 @@ struct SettingsView: View {
             Section("Data") {
                 LabeledContent("Stored at") {
                     Text(store.fileURL.path)
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(Mono.font(11))
                         .textSelection(.enabled)
                         .lineLimit(2)
                 }

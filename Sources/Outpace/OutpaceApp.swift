@@ -10,6 +10,8 @@ struct OutpaceApp: App {
         Window("Outpace", id: "main") {
             ContentView()
         }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentMinSize)
         .defaultSize(width: 1320, height: 900)
         .commands {
             OutpaceCommands()

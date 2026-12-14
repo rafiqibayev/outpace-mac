@@ -20,19 +20,17 @@ struct EditDayView: View {
 
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(Day.long(day.date))
-                    .font(.system(size: 21, weight: .bold))
+                Text(Day.long(day.date).uppercased())
+                    .font(Mono.font(18, .heavy))
                     .tracking(-0.5)
                     .foregroundStyle(p.text)
                 Spacer()
                 Button { close() } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(p.text)
-                        .frame(width: 26, height: 26)
-                        .contentShape(Rectangle())
+                        .font(.system(size: 11, weight: .heavy))
+                        .frame(width: 14, height: 14)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BrutalButtonStyle(compact: true))
                 .focusable(false)
             }
             .padding(.bottom, 24)
@@ -51,7 +49,7 @@ struct EditDayView: View {
                 SquareIconButton(systemImage: "minus") { store.adjustHours(day.id, by: -0.5) }
                 TextField("0", text: $hoursText)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 34, weight: .bold))
+                    .font(Mono.font(38, .heavy))
                     .multilineTextAlignment(.center)
                     .foregroundStyle(p.text)
                     .focused($focus, equals: .hours)
@@ -77,8 +75,8 @@ struct EditDayView: View {
                     }
                     .frame(width: 22, height: 22)
                     Text(store.config.outputLabel.uppercased())
-                        .font(.system(size: 13, weight: .bold))
-                        .tracking(1.5)
+                        .font(Mono.font(13, .heavy))
+                        .tracking(1)
                         .foregroundStyle(theme)
                 }
                 .contentShape(Rectangle())
@@ -88,30 +86,30 @@ struct EditDayView: View {
 
             if entry.output {
                 VStack(spacing: 4) {
-                    TextField("What did you ship? (Optional)", text: noteBinding)
+                    TextField("What did you ship? (optional)", text: noteBinding)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 13))
+                        .font(Mono.font(13, .medium))
                         .foregroundStyle(p.text)
                         .focused($focus, equals: .note)
-                    Rectangle().fill(focus == .note ? p.strongBorder : p.faint).frame(height: 1)
+                    Rectangle().fill(focus == .note ? p.line : p.faint).frame(height: 2)
                 }
                 .padding(.top, 14)
             }
 
             HStack(alignment: .center) {
-                Text("↑↓ hours · space ships · ↩ saves")
-                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                Text("↑↓ HOURS · SPACE SHIPS · ↩ SAVES")
+                    .font(Mono.font(9, .bold))
                     .foregroundStyle(p.faint)
                 Spacer()
-                Button("Save Entry") { close() }
-                    .buttonStyle(PrimaryButtonStyle())
+                Button("Save entry") { close() }
+                    .buttonStyle(BrutalButtonStyle(filled: true))
                     .focusable(false)
             }
             .padding(.top, 34)
         }
         .padding(26)
         .frame(width: 400)
-        .background(p.background)
+        .brutalBox(p, shadow: 6)
         .onAppear {
             hoursText = Fmt.hours(entry.hours)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {

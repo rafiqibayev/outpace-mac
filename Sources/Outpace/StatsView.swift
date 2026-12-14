@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct StatsView: View {
+    let width: CGFloat
+
     @ObservedObject private var store = TrackerStore.shared
     @ObservedObject private var state = AppState.shared
     @Environment(\.colorScheme) private var scheme
@@ -9,17 +11,36 @@ struct StatsView: View {
         let p = Palette(scheme)
         let theme = store.config.theme.color
         let s = store.stats(year: state.year)
+        let wide = width >= 900
 
-        HStack(alignment: .bottom, spacing: 44) {
-            StatBlock(value: "\(s.goalMet)", label: "Goal Met", valueColor: p.text, labelColor: p.muted)
-            StatBlock(value: "\(s.shipped)", label: "Outputs Shipped", valueColor: theme, labelColor: theme.opacity(0.7))
-            StatBlock(value: "\(Int(s.totalHours.rounded()))h", label: "Total Effort", valueColor: p.muted, labelColor: p.faint)
-            Spacer(minLength: 30)
-            NextShipView()
-                .frame(width: 360)
+        let blocks = FlowLayout(spacing: 0, lineSpacing: 0) {
+            StatBlock(value: "\(s.goalMet)", label: "Goal met", valueColor: p.text, labelColor: p.muted)
+            StatBlock(value: "\(s.shipped)", label: "Shipped", valueColor: theme, labelColor: theme)
+            StatBlock(value: "\(Int(s.totalHours.rounded()))h", label: "Total effort", valueColor: p.muted, labelColor: p.muted)
         }
-        .padding(.vertical, 26)
-        .overlay(alignment: .bottom) { Rectangle().fill(p.border).frame(height: 1) }
+
+        Group {
+            if wide {
+                HStack(alignment: .center, spacing: 28) {
+                    blocks
+                    Spacer(minLength: 0)
+                    NextShipView()
+                        .padding(16)
+                        .frame(width: min(400, width * 0.38))
+                        .brutalBox(p)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 22) {
+                    blocks
+                    NextShipView()
+                        .padding(16)
+                        .frame(maxWidth: .infinity)
+                        .brutalBox(p)
+                }
+            }
+        }
+        .frame(width: width, alignment: .leading)
+        .padding(.vertical, 30)
     }
 }
 
@@ -28,15 +49,24 @@ private struct StatBlock: View {
     let label: String
     let valueColor: Color
     let labelColor: Color
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        let p = Palette(scheme)
+        VStack(alignment: .leading, spacing: 2) {
             Text(value)
-                .font(.system(size: 40, weight: .bold))
-                .tracking(-1.5)
+                .font(Mono.font(44, .heavy))
+                .tracking(-2)
                 .foregroundStyle(valueColor)
                 .contentTransition(.numericText())
-            Caps(label, size: 11, color: labelColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Caps(label, size: 10, color: labelColor)
+        }
+        .padding(.trailing, 28)
+        .padding(.vertical, 4)
+        .overlay(alignment: .trailing) {
+            Rectangle().fill(p.border).frame(width: 2).padding(.trailing, 12)
         }
     }
 }
@@ -61,37 +91,40 @@ struct NextShipView: View {
                 Spacer()
                 if let avg = b.averageBuild {
                     Text("\(Fmt.hours(b.hours.rounded(toPlaces: 1)))h / ~\(Fmt.hours(avg.rounded(toPlaces: 1)))h")
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .font(Mono.font(13, .heavy))
                         .foregroundStyle(p.text)
                 } else {
                     Text("\(Fmt.hours(b.hours.rounded(toPlaces: 1)))h")
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .font(Mono.font(13, .heavy))
                         .foregroundStyle(p.text)
                 }
             }
 
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 2).fill(p.surface)
+                    Rectangle().fill(p.background)
                     if b.averageBuild != nil {
-                        RoundedRectangle(cornerRadius: 2)
+                        Rectangle()
                             .fill(theme)
-                            .frame(width: max(fraction > 0 ? 4 : 0, geo.size.width * fraction))
+                            .frame(width: max(fraction > 0 ? 4 : 0, (geo.size.width - 4) * fraction))
+                            .padding(2)
                     } else {
-                        // No completed builds yet: show raw progress segments, one per work day (max 30).
+                        // No completed builds yet: one segment per work day (max 30).
                         HStack(spacing: 2) {
                             ForEach(0..<min(b.workDays, 30), id: \.self) { _ in
-                                RoundedRectangle(cornerRadius: 1).fill(p.ink).frame(width: max(2, (geo.size.width - 58) / 30))
+                                Rectangle().fill(p.ink).frame(width: max(2, (geo.size.width - 62) / 30))
                             }
                         }
+                        .padding(2)
                     }
+                    Rectangle().strokeBorder(p.line, lineWidth: 2)
                 }
             }
-            .frame(height: 10)
+            .frame(height: 16)
             .animation(.easeOut(duration: 0.4), value: fraction)
 
             Text(caption(b))
-                .font(.system(size: 11, weight: .medium))
+                .font(Mono.font(10, .medium))
                 .foregroundStyle(p.muted)
                 .lineLimit(1)
         }

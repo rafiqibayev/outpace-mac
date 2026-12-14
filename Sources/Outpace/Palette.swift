@@ -1,5 +1,52 @@
 import AppKit
+import CoreText
 import SwiftUI
+
+// MARK: - Typography: JetBrains Mono everywhere
+
+enum Mono {
+    /// Registers the bundled fonts once (also covered by ATSApplicationFontsPath in Info.plist).
+    static let isAvailable: Bool = {
+        let fm = FileManager.default
+        var dirs: [URL] = []
+        if let res = Bundle.main.resourceURL { dirs.append(res.appendingPathComponent("Fonts")) }
+        // `swift run` during development
+        dirs.append(URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent("Resources/Fonts"))
+        for dir in dirs {
+            guard let files = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { continue }
+            for url in files where url.pathExtension.lowercased() == "ttf" {
+                CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+            }
+        }
+        return NSFont(name: "JetBrainsMono-Regular", size: 12) != nil
+    }()
+
+    static func font(_ size: CGFloat, _ weight: Font.Weight = .regular, italic: Bool = false) -> Font {
+        guard isAvailable else {
+            let f = Font.system(size: size, weight: weight, design: .monospaced)
+            return italic ? f.italic() : f
+        }
+        if italic { return .custom("JetBrainsMono-Italic", fixedSize: size) }
+        return .custom(postScriptName(weight), fixedSize: size)
+    }
+
+    static func nsFont(_ size: CGFloat, _ weight: Font.Weight = .regular) -> NSFont {
+        NSFont(name: postScriptName(weight), size: size)
+            ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+    }
+
+    private static func postScriptName(_ weight: Font.Weight) -> String {
+        switch weight {
+        case .medium: return "JetBrainsMono-Medium"
+        case .semibold: return "JetBrainsMono-SemiBold"
+        case .bold: return "JetBrainsMono-Bold"
+        case .heavy, .black: return "JetBrainsMono-ExtraBold"
+        default: return "JetBrainsMono-Regular"
+        }
+    }
+}
+
+// MARK: - Colors
 
 /// Neutral colors matching the web app's Tailwind grays.
 struct Palette {
@@ -15,36 +62,57 @@ struct Palette {
     var partial: Color { dark ? Color(hex: 0x262626) : Color(hex: 0xE5E7EB) }
     /// Goal met
     var ink: Color { dark ? Color(hex: 0xF5F5F5) : Color(hex: 0x171717) }
-    var inkText: Color { dark ? Color(hex: 0x171717) : .white }
-    var text: Color { dark ? .white : Color(hex: 0x171717) }
+    var inkText: Color { dark ? Color(hex: 0x0A0A0A) : .white }
+    var text: Color { dark ? .white : Color(hex: 0x0A0A0A) }
     var muted: Color { dark ? Color(hex: 0x737373) : Color(hex: 0x9CA3AF) }
-    var faint: Color { dark ? Color(hex: 0x525252) : Color(hex: 0xD1D5DB) }
-    var border: Color { dark ? Color(hex: 0x262626) : Color(hex: 0xF3F4F6) }
-    var strongBorder: Color { dark ? Color(hex: 0xE5E5E5) : Color(hex: 0x171717) }
+    var faint: Color { dark ? Color(hex: 0x525252) : Color(hex: 0xC4C7CC) }
+    var border: Color { dark ? Color(hex: 0x262626) : Color(hex: 0xE5E7EB) }
+    /// Heavy brutalist outline + hard shadow
+    var line: Color { dark ? Color(hex: 0xE5E5E5) : Color(hex: 0x0A0A0A) }
 }
 
-/// The planet logo in the current accent color.
-struct LogoView: View {
-    let theme: ThemeColor
+// MARK: - Brutalist building blocks
 
-    var body: some View {
-        if let image = NSImage(named: theme.logoName) {
-            Image(nsImage: image)
-                .resizable()
-                .interpolation(.high)
-                .aspectRatio(contentMode: .fit)
-        } else {
-            Circle()
-                .fill(
-                    RadialGradient(
-                        colors: [theme.color.opacity(0.6), theme.color],
-                        center: .topLeading,
-                        startRadius: 1,
-                        endRadius: 40
-                    )
-                )
-                .padding(2)
-        }
+extension View {
+    /// 2px outline with a hard offset shadow, no rounded corners.
+    func brutalBox(_ p: Palette, fill: Color? = nil, border: Color? = nil, shadow: CGFloat = 4, lineWidth: CGFloat = 2) -> some View {
+        self
+            .background(fill ?? p.background)
+            .overlay(Rectangle().strokeBorder(border ?? p.line, lineWidth: lineWidth))
+            .background(
+                Rectangle()
+                    .fill(border ?? p.line)
+                    .offset(x: shadow, y: shadow)
+            )
+    }
+}
+
+/// Box button that "presses down" into its shadow.
+struct BrutalButtonStyle: ButtonStyle {
+    var filled = false
+    var tint: Color? = nil
+    var compact = false
+    @Environment(\.colorScheme) private var scheme
+
+    func makeBody(configuration: Configuration) -> some View {
+        let p = Palette(scheme)
+        let accent = tint ?? p.line
+        let pressed = configuration.isPressed
+        let shadow: CGFloat = compact ? 2 : 3
+        configuration.label
+            .font(Mono.font(compact ? 10 : 11, .bold))
+            .tracking(1)
+            .textCase(.uppercase)
+            .padding(.horizontal, compact ? 8 : 14)
+            .padding(.vertical, compact ? 5 : 8)
+            .foregroundStyle(filled ? (tint == nil ? p.inkText : Color.white) : accent)
+            .background(filled ? accent : p.background)
+            .overlay(Rectangle().strokeBorder(accent, lineWidth: 2))
+            .offset(x: pressed ? shadow : 0, y: pressed ? shadow : 0)
+            .background(
+                Rectangle().fill(accent).offset(x: shadow, y: shadow)
+            )
+            .contentShape(Rectangle())
     }
 }
 
@@ -63,44 +131,96 @@ struct Caps: View {
 
     var body: some View {
         Text(text.uppercased())
-            .font(.system(size: size, weight: .bold))
-            .tracking(size * 0.15)
+            .font(Mono.font(size, .bold))
+            .tracking(size * 0.12)
             .foregroundStyle(color ?? Palette(scheme).muted)
-    }
-}
-
-struct PrimaryButtonStyle: ButtonStyle {
-    @Environment(\.colorScheme) private var scheme
-
-    func makeBody(configuration: Configuration) -> some View {
-        let p = Palette(scheme)
-        configuration.label
-            .font(.system(size: 11, weight: .bold))
-            .tracking(1.5)
-            .textCase(.uppercase)
-            .padding(.horizontal, 22)
-            .padding(.vertical, 9)
-            .foregroundStyle(p.inkText)
-            .background(p.ink.opacity(configuration.isPressed ? 0.8 : 1))
     }
 }
 
 struct SquareIconButton: View {
     let systemImage: String
     let action: () -> Void
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let p = Palette(scheme)
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(p.text)
-                .frame(width: 34, height: 34)
-                .overlay(Rectangle().strokeBorder(p.strongBorder, lineWidth: 2))
-                .contentShape(Rectangle())
+                .font(.system(size: 12, weight: .heavy))
+                .frame(width: 18, height: 18)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BrutalButtonStyle())
         .focusable(false)
+    }
+}
+
+/// The planet logo in the current accent color.
+struct LogoView: View {
+    let theme: ThemeColor
+
+    var body: some View {
+        if let image = NSImage(named: theme.logoName) {
+            Image(nsImage: image)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+        } else {
+            Circle().fill(theme.color).padding(2)
+        }
+    }
+}
+
+// MARK: - Wrapping layout
+
+/// Lays children out left-to-right, wrapping onto new lines when out of room.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 12
+    var lineSpacing: CGFloat = 14
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        let rows = arrange(maxWidth: maxWidth, subviews: subviews)
+        let width = rows.map(\.width).max() ?? 0
+        let height = rows.map(\.height).reduce(0, +) + lineSpacing * CGFloat(max(rows.count - 1, 0))
+        return CGSize(width: proposal.width ?? width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let rows = arrange(maxWidth: bounds.width, subviews: subviews)
+        var y = bounds.minY
+        for row in rows {
+            var x = bounds.minX
+            for item in row.items {
+                subviews[item.index].place(
+                    at: CGPoint(x: x, y: y + (row.height - item.size.height) / 2),
+                    proposal: ProposedViewSize(item.size)
+                )
+                x += item.size.width + spacing
+            }
+            y += row.height + lineSpacing
+        }
+    }
+
+    private struct Item { let index: Int; let size: CGSize }
+    private struct Row { var items: [Item] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
+
+    private func arrange(maxWidth: CGFloat, subviews: Subviews) -> [Row] {
+        var rows: [Row] = []
+        var row = Row()
+        for (i, sub) in subviews.enumerated() {
+            var size = sub.sizeThatFits(.unspecified)
+            if size.width > maxWidth {
+                size = sub.sizeThatFits(ProposedViewSize(width: maxWidth, height: nil))
+                size.width = min(size.width, maxWidth)
+            }
+            let needed = row.items.isEmpty ? size.width : row.width + spacing + size.width
+            if needed > maxWidth && !row.items.isEmpty {
+                rows.append(row)
+                row = Row()
+            }
+            row.width = row.items.isEmpty ? size.width : row.width + spacing + size.width
+            row.height = max(row.height, size.height)
+            row.items.append(Item(index: i, size: size))
+        }
+        if !row.items.isEmpty { rows.append(row) }
+        return rows
     }
 }

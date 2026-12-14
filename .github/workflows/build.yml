@@ -10,13 +10,21 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
 
-      - name: Toolchain
+      # Build against the newest stable SDK so the app gets the current
+      # macOS window chrome (traffic lights, materials).
+      - name: Select newest Xcode
         run: |
+          ls -d /Applications/Xcode*.app
+          XC=$(ls -d /Applications/Xcode_*.app | grep -vi -E 'beta|rc' | sort -V | tail -1)
+          if [ -z "$XC" ]; then XC=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1); fi
+          echo "Using $XC"
+          sudo xcode-select -s "$XC/Contents/Developer"
           xcodebuild -version
+          xcrun --show-sdk-version
           swift --version
 
       - name: Build Outpace.app

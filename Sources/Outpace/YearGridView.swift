@@ -1,72 +1,111 @@
 import AppKit
 import SwiftUI
 
-/// GitHub-style year grid: one column per week, Monday at the top.
+/// Year grid. Wide windows: GitHub-style (one column per week, Monday on top).
+/// Narrow windows: calendar-style rows of weeks, so it never overflows.
 struct YearGridView: View {
+    let width: CGFloat
+    @Binding var hovered: Date?
+
     @ObservedObject private var store = TrackerStore.shared
     @ObservedObject private var state = AppState.shared
-    @Binding var hovered: Date?
-    @State private var width: CGFloat = 1100
     @Environment(\.colorScheme) private var scheme
 
-    private let spacing: CGFloat = 3
-    private let labelWidth: CGFloat = 16
+    private let labelWidth: CGFloat = 14
+    private let labelGap: CGFloat = 6
+    private static let weekdays = ["M", "T", "W", "T", "F", "S", "S"]
 
     var body: some View {
         let weeks = Day.gridWeeks(year: state.year)
-        let columns = CGFloat(max(weeks.count, 1))
-        let available = width - labelWidth - 8
-        let cell = max(9, floor((available - spacing * (columns - 1)) / columns))
         let p = Palette(scheme)
-        let today = Day.today
-        let config = store.config
 
-        HStack(alignment: .top, spacing: 8) {
+        // Horizontal layout if each cell can be at least 12pt wide.
+        let columns = CGFloat(max(weeks.count, 1))
+        let hSpacing: CGFloat = width > 1200 ? 3 : 2
+        let hCell = floor((width - labelWidth - labelGap - hSpacing * (columns - 1)) / columns)
+
+        Group {
+            if hCell >= 12 {
+                horizontal(weeks: weeks, cell: hCell, spacing: hSpacing, p: p)
+            } else {
+                vertical(weeks: weeks, p: p)
+            }
+        }
+        .frame(width: width, alignment: .leading)
+    }
+
+    private func horizontal(weeks: [[Date]], cell: CGFloat, spacing: CGFloat, p: Palette) -> some View {
+        HStack(alignment: .top, spacing: labelGap) {
             VStack(spacing: spacing) {
-                ForEach(Array(["M", "T", "W", "T", "F", "S", "S"].enumerated()), id: \.offset) { _, d in
-                    Text(d)
-                        .font(.system(size: 9, weight: .bold))
+                ForEach(0..<7, id: \.self) { i in
+                    Text(Self.weekdays[i])
+                        .font(Mono.font(9, .bold))
                         .foregroundStyle(p.faint)
                         .frame(width: labelWidth, height: cell)
                 }
             }
-
             HStack(spacing: spacing) {
                 ForEach(weeks, id: \.first) { week in
                     VStack(spacing: spacing) {
                         ForEach(week, id: \.self) { date in
-                            let key = Day.key(date)
-                            DayCellView(
-                                date: date,
-                                entry: store.data[key],
-                                inYear: Day.year(of: date) == state.year,
-                                isToday: date == today,
-                                config: config,
-                                size: cell,
-                                palette: p,
-                                onTap: { cmd in
-                                    NSApp.keyWindow?.makeFirstResponder(nil)
-                                    let shipped = store.entry(key).output
-                                    state.edit(date, focusNote: cmd && shipped)
-                                },
-                                onHover: { inside in
-                                    if inside { hovered = date } else if hovered == date { hovered = nil }
-                                }
-                            )
-                            .frame(width: cell, height: cell)
+                            cellView(date, size: cell, p: p)
                         }
                     }
                 }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            GeometryReader { geo in
-                Color.clear
-                    .onAppear { width = geo.size.width }
-                    .onChange(of: geo.size.width) { _, w in width = w }
+    }
+
+    private func vertical(weeks: [[Date]], p: Palette) -> some View {
+        // Two weeks per row when there's room, else one.
+        let perRow = width >= 440 ? 2 : 1
+        let columns = CGFloat(7 * perRow)
+        let spacing: CGFloat = 3
+        let cell = max(10, min(46, floor((width - spacing * (columns - 1)) / columns)))
+        let rows: [[Date]] = stride(from: 0, to: weeks.count, by: perRow).map { i in
+            Array(weeks[i..<min(i + perRow, weeks.count)].joined())
+        }
+
+        return VStack(alignment: .leading, spacing: spacing) {
+            HStack(spacing: spacing) {
+                ForEach(0..<Int(columns), id: \.self) { i in
+                    Text(Self.weekdays[i % 7])
+                        .font(Mono.font(9, .bold))
+                        .foregroundStyle(p.faint)
+                        .frame(width: cell)
+                }
+            }
+            .padding(.bottom, 4)
+            ForEach(rows, id: \.first) { row in
+                HStack(spacing: spacing) {
+                    ForEach(row, id: \.self) { date in
+                        cellView(date, size: cell, p: p)
+                    }
+                }
+            }
+        }
+    }
+
+    private func cellView(_ date: Date, size: CGFloat, p: Palette) -> some View {
+        let key = Day.key(date)
+        return DayCellView(
+            date: date,
+            entry: store.data[key],
+            inYear: Day.year(of: date) == state.year,
+            isToday: date == Day.today,
+            config: store.config,
+            size: size,
+            palette: p,
+            onTap: { cmd in
+                NSApp.keyWindow?.makeFirstResponder(nil)
+                let shipped = store.entry(key).output
+                state.edit(date, focusNote: cmd && shipped)
+            },
+            onHover: { inside in
+                if inside { hovered = date } else if hovered == date { hovered = nil }
             }
         )
+        .frame(width: size, height: size)
     }
 }
 
@@ -131,7 +170,7 @@ struct DayCellView: View {
     }
 
     private var cell: some View {
-        let corner: CGFloat = size > 14 ? 3 : 2
+        let corner: CGFloat = 1
         let bold = shipped || hours > 0 || isToday || isFirstOfMonth
         return ZStack {
             RoundedRectangle(cornerRadius: corner).fill(fill)
@@ -140,8 +179,8 @@ struct DayCellView: View {
             }
             if size >= 15 {
                 Text(label)
-                    .font(.system(size: isFirstOfMonth ? size * 0.32 : size * 0.42, weight: bold ? .bold : .medium))
-                    .tracking(-0.3)
+                    .font(Mono.font(min(13, isFirstOfMonth ? size * 0.3 : size * 0.4), bold ? .heavy : .medium))
+                    .tracking(-0.5)
                     .foregroundStyle(textColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
@@ -155,10 +194,16 @@ struct DayCellView: View {
                     )
             }
         }
-        .brightness(isHovering ? (palette.dark ? 0.08 : -0.06) : 0)
-        .scaleEffect(isHovering ? 1.12 : 1)
+        .overlay {
+            if isHovering {
+                Rectangle().strokeBorder(palette.line, lineWidth: 2)
+            }
+        }
+        .offset(x: isHovering ? -1 : 0, y: isHovering ? -1 : 0)
+        .background {
+            if isHovering { Rectangle().fill(palette.line).offset(x: 2, y: 2) }
+        }
         .zIndex(isHovering ? 1 : 0)
-        .animation(.easeOut(duration: 0.12), value: isHovering)
         .contentShape(Rectangle())
         .onHover { inside in
             isHovering = inside
@@ -190,34 +235,37 @@ struct HoverReadout: View {
             if let date {
                 let e = store.entry(Day.key(date))
                 Text(Day.short(date).uppercased())
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .font(Mono.font(11, .bold))
                     .foregroundStyle(p.muted)
 
                 status(e, p: p, theme: theme)
 
                 Text("\(Fmt.hours(e.hours))h")
-                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                    .font(Mono.font(13, .heavy))
                     .foregroundStyle(p.text)
                 + Text("  \(store.config.inputLabel.uppercased())")
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .font(Mono.font(10, .semibold))
                     .foregroundStyle(p.muted)
 
                 if e.output, let note = e.note, !note.isEmpty {
                     Text("“\(note)”")
-                        .font(.system(size: 12).italic())
+                        .font(Mono.font(12, italic: true))
                         .foregroundStyle(p.text.opacity(0.8))
                         .padding(.leading, 8)
                         .overlay(alignment: .leading) { Rectangle().fill(theme).frame(width: 2) }
                         .lineLimit(1)
                 }
             } else {
-                Text("Click a day to log it · ⌘-click a shipped day to edit its note · Space/Return logs today")
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                Text("Click a day to log it · ⌘-click a shipped day to edit its note · Space logs today")
+                    .font(Mono.font(10, .medium))
                     .foregroundStyle(p.faint)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
             }
-            Spacer()
+            Spacer(minLength: 0)
         }
         .frame(height: 22)
+        .clipped()
     }
 
     @ViewBuilder
@@ -230,7 +278,7 @@ struct HoverReadout: View {
             return ("VOID", p.muted)
         }()
         Text(text)
-            .font(.system(size: 11, weight: .bold, design: .monospaced))
+            .font(Mono.font(11, .bold))
             .foregroundStyle(color)
     }
 }

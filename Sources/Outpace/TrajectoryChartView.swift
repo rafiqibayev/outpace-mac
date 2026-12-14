@@ -78,32 +78,40 @@ struct TrajectoryChartView: View {
         let selected = nearest(to: selection, in: series.points)
 
         VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .firstTextBaseline) {
+            HStack(alignment: .center) {
                 Text("\(String(state.year)) TRAJECTORY")
-                    .font(.system(size: 13, weight: .heavy, design: .monospaced))
-                    .tracking(2)
+                    .font(Mono.font(15, .heavy))
+                    .tracking(1)
                     .foregroundStyle(p.text)
+                    .lineLimit(1)
 
-                Spacer()
+                Spacer(minLength: 12)
 
-                HStack(spacing: 4) {
+                HStack(spacing: 0) {
                     ForEach(ChartMode.allCases, id: \.self) { m in
                         Button {
                             mode = m
                         } label: {
-                            Text("[ \(m.rawValue.uppercased()) ]")
-                                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                .foregroundStyle(mode == m ? theme : p.muted)
-                                .padding(.horizontal, 4)
+                            Text(m.rawValue.uppercased())
+                                .font(Mono.font(10, .bold))
+                                .tracking(1)
+                                .foregroundStyle(mode == m ? p.inkText : p.text)
+                                .padding(.horizontal, 10)
+                                .frame(height: 26)
+                                .background(mode == m ? p.ink : p.background)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .focusable(false)
+                        if m != .build {
+                            Rectangle().fill(p.line).frame(width: 2, height: 26)
+                        }
                     }
                 }
+                .brutalBox(p, shadow: 3)
             }
 
-            HStack(spacing: 20) {
+            FlowLayout(spacing: 20, lineSpacing: 8) {
                 if mode != .build, let avg = series.average {
                     HStack(spacing: 6) {
                         Rectangle()
@@ -117,9 +125,9 @@ struct TrajectoryChartView: View {
                     Caps("Hours accumulated per build · resets each time you ship", size: 9)
                 }
                 HStack(spacing: 6) {
-                    RoundedRectangle(cornerRadius: 1)
+                    Rectangle()
                         .fill(theme.opacity(0.25))
-                        .overlay(RoundedRectangle(cornerRadius: 1).strokeBorder(theme, lineWidth: 1))
+                        .overlay(Rectangle().strokeBorder(theme, lineWidth: 2))
                         .frame(width: 10, height: 10)
                     Caps("Shipped", size: 9, color: theme)
                 }
@@ -138,15 +146,15 @@ struct TrajectoryChartView: View {
                             endPoint: .bottom
                         )
                     )
-                    .interpolationMethod(.monotone)
+                    .interpolationMethod(.linear)
 
                     LineMark(
                         x: .value("Date", pt.date, unit: .day),
                         y: .value("Hours", pt.hours)
                     )
                     .foregroundStyle(theme)
-                    .lineStyle(StrokeStyle(lineWidth: 1.6))
-                    .interpolationMethod(.monotone)
+                    .lineStyle(StrokeStyle(lineWidth: 2))
+                    .interpolationMethod(.linear)
                 }
 
                 ForEach(series.points.filter { $0.output }) { pt in
@@ -158,7 +166,8 @@ struct TrajectoryChartView: View {
                         y: .value("Hours", pt.hours)
                     )
                     .foregroundStyle(theme)
-                    .symbolSize(36)
+                    .symbolSize(46)
+                    .symbol(.square)
                 }
 
                 if mode != .build, let avg = series.average {
@@ -185,7 +194,7 @@ struct TrajectoryChartView: View {
             .chartXAxis {
                 AxisMarks(values: .stride(by: .month)) { _ in
                     AxisValueLabel(format: .dateTime.month(.abbreviated), centered: false)
-                        .font(.system(size: 10, design: .monospaced))
+                        .font(Mono.font(10))
                         .foregroundStyle(p.muted)
                 }
             }
@@ -194,7 +203,7 @@ struct TrajectoryChartView: View {
                     AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [3, 3]))
                         .foregroundStyle(p.border)
                     AxisValueLabel()
-                        .font(.system(size: 10, design: .monospaced))
+                        .font(Mono.font(10))
                         .foregroundStyle(p.muted)
                 }
             }
@@ -229,19 +238,20 @@ struct TrajectoryChartView: View {
         }()
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
-                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .font(Mono.font(11, .bold))
                 .foregroundStyle(.white)
             Text(prefix + "\(Fmt.hours(pt.hours.rounded(toPlaces: 1)))h")
-                .font(.system(size: 11, design: .monospaced))
+                .font(Mono.font(11))
                 .foregroundStyle(Color(white: 0.8))
             if pt.output {
                 Text("★ SHIPPED")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .font(Mono.font(11, .bold))
                     .foregroundStyle(theme)
             }
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 3).fill(Color(hex: 0x171717)))
-        .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color(hex: 0x404040), lineWidth: 1))
+        .background(Color(hex: 0x0A0A0A))
+        .overlay(Rectangle().strokeBorder(theme, lineWidth: 2))
+        .background(Rectangle().fill(theme).offset(x: 3, y: 3))
     }
 }

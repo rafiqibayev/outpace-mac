@@ -1,42 +1,25 @@
 import SwiftUI
 
+/// Tracking setup: view mode + input / goal / output labels. Wraps on narrow windows.
 struct HeaderView: View {
+    let width: CGFloat
+
     @ObservedObject private var store = TrackerStore.shared
-    @AppStorage(Appearance.storageKey) private var appearanceRaw = Appearance.system.rawValue
+    @ObservedObject private var state = AppState.shared
     @Environment(\.colorScheme) private var scheme
-    @Namespace private var modeNamespace
 
     var body: some View {
         let p = Palette(scheme)
         let theme = store.config.theme
 
-        HStack(alignment: .center, spacing: 14) {
-            HStack(spacing: 10) {
-                Button { DataTransfer.importFromFile() } label: {
-                    LogoView(theme: theme).frame(width: 32, height: 32)
-                }
-                .buttonStyle(.plain)
-                .help("Import data from a JSON file")
-
-                Button { DataTransfer.copyToClipboard() } label: {
-                    Text("OUTPACE")
-                        .font(.system(size: 28, weight: .heavy))
-                        .tracking(-1.2)
-                        .foregroundStyle(p.text)
-                }
-                .buttonStyle(.plain)
-                .help("Copy your data to the clipboard")
-            }
-
-            Spacer(minLength: 20)
-
-            modePicker(p: p, theme: theme)
+        FlowLayout(spacing: 14, lineSpacing: 16) {
+            modePicker(p: p)
 
             CaptionedField(caption: "Input", width: fieldWidth(store.config.inputLabel)) {
                 TextField("", text: limited(\.inputLabel))
             }
 
-            CaptionedField(caption: "Hours", width: 72) {
+            CaptionedField(caption: "Goal (h)", width: 84) {
                 TextField("", value: goalBinding, format: .number)
             }
             .help("Daily goal in hours")
@@ -47,24 +30,24 @@ struct HeaderView: View {
             }
 
             Button {
-                Appearance.set(Appearance.current.next)
-                appearanceRaw = Appearance.current.rawValue
+                state.editToday()
             } label: {
-                Image(systemName: (Appearance(rawValue: appearanceRaw) ?? .system).symbol)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(p.muted)
-                    .frame(width: 32, height: 32)
-                    .contentShape(Rectangle())
+                HStack(spacing: 6) {
+                    Image(systemName: "plus").font(.system(size: 10, weight: .heavy))
+                    Text("Log today")
+                }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BrutalButtonStyle(filled: true))
             .focusable(false)
-            .help("Appearance: \((Appearance(rawValue: appearanceRaw) ?? .system).rawValue.capitalized)")
+            .help("Log today (Space / ⌘L)")
         }
-        .padding(.vertical, 26)
+        .frame(width: width, alignment: .leading)
+        .padding(.top, 26)
+        .padding(.bottom, 6)
     }
 
     private func fieldWidth(_ text: String) -> CGFloat {
-        min(260, max(110, CGFloat(text.count) * 8.5 + 34))
+        min(max(120, CGFloat(text.count) * 8.4 + 40), min(280, width))
     }
 
     private func limited(_ keyPath: WritableKeyPath<AppConfig, String>) -> Binding<String> {
@@ -81,42 +64,36 @@ struct HeaderView: View {
         )
     }
 
-    @ViewBuilder
-    private func modePicker(p: Palette, theme: ThemeColor) -> some View {
+    private func modePicker(p: Palette) -> some View {
         HStack(spacing: 0) {
             ForEach(ViewMode.allCases, id: \.self) { mode in
                 let selected = store.config.viewMode == mode
                 Button {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                        store.config.viewMode = mode
-                    }
+                    store.config.viewMode = mode
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: mode == .goal ? "target" : "bolt.fill")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.system(size: 9, weight: .heavy))
                         Text(mode == .goal ? "GOAL" : "INTENSITY")
-                            .font(.system(size: 10, weight: .bold))
-                            .tracking(1.5)
+                            .font(Mono.font(11, .bold))
+                            .tracking(1)
                     }
-                    .foregroundStyle(selected ? theme.color : p.muted)
+                    .foregroundStyle(selected ? p.inkText : p.text)
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background {
-                        if selected {
-                            RoundedRectangle(cornerRadius: 3)
-                                .fill(theme.color.opacity(0.09))
-                                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(theme.color.opacity(0.3), lineWidth: 1))
-                                .matchedGeometryEffect(id: "mode", in: modeNamespace)
-                        }
-                    }
+                    .frame(height: 34)
+                    .background(selected ? p.ink : p.background)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .focusable(false)
+
+                if mode == .goal {
+                    Rectangle().fill(p.line).frame(width: 2, height: 34)
+                }
             }
         }
-        .padding(3)
-        .background(RoundedRectangle(cornerRadius: 4).fill(p.surface))
+        .brutalBox(p, shadow: 3)
+        .help("Goal: did you hit your daily hours? Intensity: how far past them you went. (G)")
     }
 }
 
@@ -133,19 +110,18 @@ struct CaptionedField<Content: View>: View {
         content()
             .textFieldStyle(.plain)
             .multilineTextAlignment(.center)
-            .font(.system(size: 13, weight: .semibold))
+            .font(Mono.font(13, .bold))
             .padding(.horizontal, 10)
-            .padding(.vertical, 9)
-            .frame(width: width)
-            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(tint ?? p.border, lineWidth: 2))
-            .overlay(alignment: .top) {
+            .frame(width: width, height: 34)
+            .brutalBox(p, border: tint, shadow: 3)
+            .overlay(alignment: .topLeading) {
                 Text(caption.uppercased())
-                    .font(.system(size: 9, weight: .bold))
+                    .font(Mono.font(9, .heavy))
                     .tracking(1)
-                    .foregroundStyle(tint?.opacity(0.8) ?? p.muted)
+                    .foregroundStyle(tint ?? p.text)
                     .padding(.horizontal, 4)
                     .background(p.background)
-                    .offset(y: -6)
+                    .offset(x: 8, y: -7)
             }
     }
 }
