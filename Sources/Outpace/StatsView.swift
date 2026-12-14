@@ -12,13 +12,30 @@ struct StatsView: View {
         let theme = store.config.theme.color
         let s = store.stats(year: state.year)
 
-        FlowLayout(spacing: 40, lineSpacing: 26) {
+        let blocks = HStack(alignment: .top, spacing: width < 640 ? 28 : 44) {
             StatBlock(value: "\(s.goalMet)", label: "Goal met", valueColor: p.text, labelColor: p.muted)
-            StatBlock(value: "\(s.shipped)", label: "Outputs shipped", valueColor: theme, labelColor: theme.opacity(0.75))
+            StatBlock(value: "\(s.shipped)", label: width < 640 ? "Shipped" : "Outputs shipped", valueColor: theme, labelColor: theme.opacity(0.75))
             StatBlock(value: "\(Int(s.totalHours.rounded()))h", label: "Total effort", valueColor: p.muted, labelColor: p.faint)
-            NextShipView()
-                .frame(width: min(340, width))
-                .padding(.leading, width >= 900 ? 24 : 0)
+        }
+        // Side by side when there's room for a useful progress bar; otherwise stacked.
+        let sideBySide = width >= 860
+        let shipWidth = min(460, max(260, width * 0.34))
+
+        Group {
+            if sideBySide {
+                HStack(alignment: .center, spacing: 32) {
+                    blocks
+                    Spacer(minLength: 0)
+                    NextShipView()
+                        .frame(width: shipWidth)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 28) {
+                    blocks
+                    NextShipView()
+                        .frame(width: width)
+                }
+            }
         }
         .frame(width: width, alignment: .leading)
         .padding(.top, 34)
@@ -67,7 +84,7 @@ struct NextShipView: View {
                 Group {
                     if let avg = b.averageBuild {
                         Text("\(Fmt.hours(b.hours.rounded(toPlaces: 1)))h")
-                            .foregroundStyle(p.text)
+                            .foregroundStyle(b.hours >= avg ? theme : p.text)
                         + Text(" / ~\(Fmt.hours(avg.rounded(toPlaces: 1)))h")
                             .foregroundStyle(p.muted)
                     } else {

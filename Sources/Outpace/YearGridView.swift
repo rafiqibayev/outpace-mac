@@ -1,101 +1,176 @@
 import AppKit
 import SwiftUI
 
-/// Year grid. Wide windows: GitHub-style (one column per week, Monday on top).
-/// Narrow windows: calendar-style rows of weeks, so it never overflows.
+/// GitHub-style year grid: one column per week, Monday on top.
+/// Cells always fill the available width; day numbers hide when cells get too small.
 struct YearGridView: View {
     let width: CGFloat
-    @Binding var hovered: Date?
 
     @ObservedObject private var store = TrackerStore.shared
     @ObservedObject private var state = AppState.shared
     @Environment(\.colorScheme) private var scheme
+    @State private var hover: HoverTarget?
 
-    private static let weekdays = ["M", "T", "W", "T", "F", "S", "S"]
+    struct HoverTarget: Equatable {
+        let date: Date
+        /// Top-center of the hovered cell, in grid coordinates.
+        let anchor: CGPoint
+    }
+
+    static let spacing: CGFloat = 2
+    /// Below this cell size the numbers are unreadable, so only colors are shown.
+    static let minLabelSize: CGFloat = 15
 
     var body: some View {
         let weeks = Day.gridWeeks(year: state.year)
         let p = Palette(scheme)
-
-        // Horizontal layout if each cell can be at least 13pt wide.
+        let spacing = Self.spacing
         let columns = CGFloat(max(weeks.count, 1))
-        let hSpacing: CGFloat = 2
-        let hCell = (width - hSpacing * (columns - 1)) / columns
+        let cell = max(4, (width - spacing * (columns - 1)) / columns)
+        let today = Day.today
+        let config = store.config
 
-        Group {
-            if hCell >= 13 {
-                horizontal(weeks: weeks, cell: hCell, spacing: hSpacing, p: p)
-            } else {
-                vertical(weeks: weeks, p: p)
+        HStack(alignment: .top, spacing: spacing) {
+            ForEach(Array(weeks.enumerated()), id: \.element.first) { w, week in
+                VStack(spacing: spacing) {
+                    ForEach(Array(week.enumerated()), id: \.element) { d, date in
+                        let key = Day.key(date)
+                        let anchor = CGPoint(
+                            x: CGFloat(w) * (cell + spacing) + cell / 2,
+                            y: CGFloat(d) * (cell + spacing)
+                        )
+                        DayCellView(
+                            date: date,
+                            entry: store.data[key],
+                            inYear: Day.year(of: date) == state.year,
+                            isToday: date == today,
+                            config: config,
+                            size: cell,
+                            showLabel: cell >= Self.minLabelSize,
+                            palette: p,
+                            onTap: { cmd in
+                                NSApp.keyWindow?.makeFirstResponder(nil)
+                                let shipped = store.entry(key).output
+                                state.edit(date, focusNote: cmd && shipped)
+                            },
+                            onHover: { inside in
+                                if inside {
+                                    hover = HoverTarget(date: date, anchor: anchor)
+                                } else if hover?.date == date {
+                                    hover = nil
+                                }
+                            }
+                        )
+                        .frame(width: cell, height: cell)
+                    }
+                }
             }
         }
         .frame(width: width, alignment: .leading)
-    }
-
-    private func horizontal(weeks: [[Date]], cell: CGFloat, spacing: CGFloat, p: Palette) -> some View {
-        HStack(alignment: .top, spacing: 0) {
-            HStack(spacing: spacing) {
-                ForEach(weeks, id: \.first) { week in
-                    VStack(spacing: spacing) {
-                        ForEach(week, id: \.self) { date in
-                            cellView(date, size: cell, p: p)
-                        }
-                    }
-                }
+        .overlay(alignment: .topLeading) {
+            if let hover, state.editing == nil {
+                DayHoverCard(date: hover.date)
+                    .modifier(TooltipPlacement(anchor: hover.anchor, containerWidth: width))
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
             }
         }
+        .animation(.easeOut(duration: 0.08), value: hover)
+        .zIndex(1)
+    }
+}
+
+/// Places a tooltip above an anchor point, kept inside the container horizontally,
+/// with its pointer still aimed at the anchor.
+struct TooltipPlacement: ViewModifier {
+    let anchor: CGPoint
+    let containerWidth: CGFloat
+    static let width: CGFloat = 230
+
+    func body(content: Content) -> some View {
+        let w = TooltipPlacement.width
+        let left = min(max(anchor.x - w / 2, -8), containerWidth - w + 8)
+        let pointerOffset = anchor.x - (left + w / 2)
+        return VStack(spacing: 0) {
+            content
+            TooltipPointer()
+                .fill(Color(hex: 0x171717))
+                .overlay(TooltipPointer().stroke(Color(hex: 0x404040), lineWidth: 1))
+                .frame(width: 12, height: 6)
+                .offset(x: pointerOffset, y: -1)
+        }
+        .frame(width: w)
+        .alignmentGuide(.leading) { _ in -left }
+        .alignmentGuide(.top) { d in d.height + 4 - anchor.y }
+    }
+}
+
+private struct TooltipPointer: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        return p
+    }
+}
+
+/// Dark info card, like the web app's grid tooltip.
+struct DayHoverCard: View {
+    let date: Date
+    @ObservedObject private var store = TrackerStore.shared
+
+    var body: some View {
+        let e = store.entry(Day.key(date))
+        let theme = store.config.theme.color
+        let s = status(e, theme: theme)
+
+        VStack(alignment: .leading, spacing: 8) {
+            Text(Day.short(date).uppercased())
+                .font(Mono.font(10, .medium))
+                .tracking(0.8)
+                .foregroundStyle(Color(hex: 0x9CA3AF))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 6)
+                .overlay(alignment: .bottom) { Rectangle().fill(Color(hex: 0x262626)).frame(height: 1) }
+
+            Text(s.text)
+                .font(Mono.font(12, .bold))
+                .foregroundStyle(s.color)
+
+            if e.output, let note = e.note, !note.isEmpty {
+                Text("“\(note)”")
+                    .font(Mono.font(11, italic: true))
+                    .foregroundStyle(Color(hex: 0xD4D4D4))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 8)
+                    .overlay(alignment: .leading) { Rectangle().fill(theme).frame(width: 2) }
+            }
+
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(Fmt.hours(e.hours))
+                    .font(Mono.font(15, .bold))
+                    .foregroundStyle(.white)
+                Text("HOURS · \(store.config.inputLabel.uppercased())")
+                    .font(Mono.font(9, .medium))
+                    .foregroundStyle(Color(hex: 0xA3A3A3))
+                    .lineLimit(1)
+            }
+        }
+        .padding(12)
+        .frame(width: TooltipPlacement.width, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 3).fill(Color(hex: 0x171717)))
+        .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color(hex: 0x404040), lineWidth: 1))
+        .shadow(color: .black.opacity(0.45), radius: 14, y: 8)
     }
 
-    private func vertical(weeks: [[Date]], p: Palette) -> some View {
-        // Two weeks per row when there's room, else one.
-        let perRow = width >= 440 ? 2 : 1
-        let columns = CGFloat(7 * perRow)
-        let spacing: CGFloat = 3
-        let cell = max(10, min(46, (width - spacing * (columns - 1)) / columns))
-        let rows: [[Date]] = stride(from: 0, to: weeks.count, by: perRow).map { i in
-            Array(weeks[i..<min(i + perRow, weeks.count)].joined())
-        }
-
-        return VStack(alignment: .leading, spacing: spacing) {
-            HStack(spacing: spacing) {
-                ForEach(0..<Int(columns), id: \.self) { i in
-                    Text(Self.weekdays[i % 7])
-                        .font(Mono.font(10, .bold))
-                        .foregroundStyle(p.faint)
-                        .frame(width: cell)
-                }
-            }
-            .padding(.bottom, 4)
-            ForEach(rows, id: \.first) { row in
-                HStack(spacing: spacing) {
-                    ForEach(row, id: \.self) { date in
-                        cellView(date, size: cell, p: p)
-                    }
-                }
-            }
-        }
-    }
-
-    private func cellView(_ date: Date, size: CGFloat, p: Palette) -> some View {
-        let key = Day.key(date)
-        return DayCellView(
-            date: date,
-            entry: store.data[key],
-            inYear: Day.year(of: date) == state.year,
-            isToday: date == Day.today,
-            config: store.config,
-            size: size,
-            palette: p,
-            onTap: { cmd in
-                NSApp.keyWindow?.makeFirstResponder(nil)
-                let shipped = store.entry(key).output
-                state.edit(date, focusNote: cmd && shipped)
-            },
-            onHover: { inside in
-                if inside { hovered = date } else if hovered == date { hovered = nil }
-            }
-        )
-        .frame(width: size, height: size)
+    private func status(_ e: DailyEntry, theme: Color) -> (text: String, color: Color) {
+        if e.output { return ("⚡ SHIPPED", theme) }
+        if e.hours > 0 && e.hours >= store.config.dailyGoal * 2 { return ("🔥 HIGH INTENSITY", Color(hex: 0xF97316)) }
+        if e.hours > 0 && e.hours >= store.config.dailyGoal { return ("✓ GOAL MET", .white) }
+        if e.hours > 0 { return ("🔨 BUILDING…", Color(hex: 0x60A5FA)) }
+        if date > Day.today { return ("UPCOMING", Color(hex: 0x737373)) }
+        return ("VOID", Color(hex: 0x737373))
     }
 }
 
@@ -106,6 +181,7 @@ struct DayCellView: View {
     let isToday: Bool
     let config: AppConfig
     let size: CGFloat
+    let showLabel: Bool
     let palette: Palette
     let onTap: (_ commandKey: Bool) -> Void
     let onHover: (Bool) -> Void
@@ -124,6 +200,7 @@ struct DayCellView: View {
     private var hours: Double { entry?.hours ?? 0 }
     private var shipped: Bool { entry?.output ?? false }
     private var isEmpty: Bool { hours == 0 && !shipped }
+    private var isFuture: Bool { date > Day.today }
 
     /// 0 when not in intensity mode
     private var intensity: Double {
@@ -149,7 +226,7 @@ struct DayCellView: View {
         if config.viewMode == .goal && hours > 0 {
             return hours >= config.dailyGoal ? palette.inkText : palette.muted
         }
-        if intensity > 0 { return intensity > 0.5 ? palette.inkText : palette.text.opacity(0.7) }
+        if intensity > 0 { return intensity > 0.5 ? palette.inkText : palette.text.opacity(0.75) }
         return palette.faint
     }
 
@@ -167,11 +244,11 @@ struct DayCellView: View {
             if intensity > 0 {
                 RoundedRectangle(cornerRadius: corner).fill(palette.ink.opacity(intensity))
             }
-            if size >= 13 {
+            if showLabel {
                 Text(label)
-                    .font(Mono.font(min(13, isFirstOfMonth ? size * 0.36 : size * 0.52), bold ? .bold : .medium))
+                    .font(Mono.font(min(13, isFirstOfMonth ? size * 0.34 : size * 0.5), bold ? .bold : .medium))
                     .tracking(isFirstOfMonth ? -0.6 : -0.4)
-                    .foregroundStyle(textColor)
+                    .foregroundStyle(textColor.opacity(isFuture && isEmpty ? 0.6 : 1))
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                     .padding(1)
@@ -179,8 +256,8 @@ struct DayCellView: View {
             if isToday {
                 RoundedRectangle(cornerRadius: corner)
                     .strokeBorder(
-                        config.theme.color.opacity(isEmpty ? (pulse ? 0.95 : 0.3) : 0.5),
-                        lineWidth: 2
+                        config.theme.color.opacity(isEmpty ? (pulse ? 0.95 : 0.3) : 0.55),
+                        lineWidth: size >= 12 ? 2 : 1.5
                     )
             }
         }
@@ -189,10 +266,10 @@ struct DayCellView: View {
         .zIndex(isHovering ? 1 : 0)
         .animation(.easeOut(duration: 0.1), value: isHovering)
         .contentShape(Rectangle())
+        .pointingHand()
         .onHover { inside in
             isHovering = inside
             onHover(inside)
-            if inside { NSCursor.pointingHand.set() } else { NSCursor.arrow.set() }
         }
         .onTapGesture {
             onTap(NSEvent.modifierFlags.contains(.command))
@@ -205,64 +282,16 @@ struct DayCellView: View {
     }
 }
 
-/// One-line readout under the grid (replaces the web tooltip).
-struct HoverReadout: View {
-    let date: Date?
-    @ObservedObject private var store = TrackerStore.shared
+/// Hint line under the grid.
+struct GridHint: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let p = Palette(scheme)
-        let theme = store.config.theme.color
-
-        HStack(spacing: 12) {
-            if let date {
-                let e = store.entry(Day.key(date))
-                Text(Day.short(date).uppercased())
-                    .font(Mono.font(11, .bold))
-                    .foregroundStyle(p.muted)
-
-                status(e, p: p, theme: theme)
-
-                Text("\(Fmt.hours(e.hours))h")
-                    .font(Mono.font(13, .heavy))
-                    .foregroundStyle(p.text)
-                + Text("  \(store.config.inputLabel.uppercased())")
-                    .font(Mono.font(10, .semibold))
-                    .foregroundStyle(p.muted)
-
-                if e.output, let note = e.note, !note.isEmpty {
-                    Text("“\(note)”")
-                        .font(Mono.font(12, italic: true))
-                        .foregroundStyle(p.text.opacity(0.8))
-                        .padding(.leading, 8)
-                        .overlay(alignment: .leading) { Rectangle().fill(theme).frame(width: 2) }
-                        .lineLimit(1)
-                }
-            } else {
-                Text("Click a day to log it · ⌘-click a shipped day to edit its note · Space logs today")
-                    .font(Mono.font(10, .medium))
-                    .foregroundStyle(p.faint)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-            Spacer(minLength: 0)
-        }
-        .frame(height: 22)
-        .clipped()
-    }
-
-    @ViewBuilder
-    private func status(_ e: DailyEntry, p: Palette, theme: Color) -> some View {
-        let (text, color): (String, Color) = {
-            if e.output { return ("⚡ SHIPPED", theme) }
-            if e.hours > 0 && e.hours >= store.config.dailyGoal { return ("✓ GOAL MET", p.text) }
-            if e.hours > 4 { return ("🔥 HIGH INTENSITY", .orange) }
-            if e.hours > 0 { return ("🔨 BUILDING…", Color(hex: 0x60A5FA)) }
-            return ("VOID", p.muted)
-        }()
-        Text(text)
-            .font(Mono.font(11, .bold))
-            .foregroundStyle(color)
+        Text("Click a day to log it · ⌘-click a shipped day to edit its note · Space logs today")
+            .font(Mono.font(10, .medium))
+            .foregroundStyle(Palette(scheme).faint)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

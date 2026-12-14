@@ -5,7 +5,6 @@ struct ContentView: View {
     @ObservedObject private var store = TrackerStore.shared
     @ObservedObject private var state = AppState.shared
     @Environment(\.colorScheme) private var scheme
-    @State private var hovered: Date?
     @State private var chrome = TrafficLightMetrics()
 
     static let minWidth: CGFloat = 560
@@ -39,9 +38,9 @@ struct ContentView: View {
                             .padding(.top, 28)
                             .padding(.bottom, 18)
 
-                        YearGridView(width: contentWidth, hovered: $hovered)
+                        YearGridView(width: contentWidth)
 
-                        HoverReadout(date: hovered)
+                        GridHint()
                             .frame(width: contentWidth)
                             .padding(.top, 14)
 
@@ -196,7 +195,7 @@ struct ContentView: View {
                         .tracking(1.5)
                         .foregroundStyle(p.faint)
                 }
-                .buttonStyle(.plain).focusable(false)
+                .buttonStyle(PlainPointerButtonStyle()).focusable(false)
                 .help("Change accent color (T)")
 
                 Button { state.showShortcuts = true } label: {
@@ -205,7 +204,7 @@ struct ContentView: View {
                         .tracking(1.5)
                         .foregroundStyle(p.muted)
                 }
-                .buttonStyle(.plain).focusable(false)
+                .buttonStyle(PlainPointerButtonStyle()).focusable(false)
                 .help("Keyboard shortcuts")
             }
         }

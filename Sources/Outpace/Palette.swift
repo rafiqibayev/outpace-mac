@@ -113,6 +113,7 @@ struct BrutalButtonStyle: ButtonStyle {
             }
             .opacity(configuration.isPressed ? 0.75 : 1)
             .contentShape(Rectangle())
+            .pointingHand()
     }
 }
 
@@ -141,6 +142,7 @@ struct IconButtonStyle: ButtonStyle {
                 )
                 .contentShape(Rectangle())
                 .onHover { hovering = $0 }
+                .pointingHand()
         }
     }
 }
@@ -182,7 +184,7 @@ struct SquareIconButton: View {
                 .overlay(Rectangle().strokeBorder(p.line, lineWidth: 2))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PlainPointerButtonStyle())
         .focusable(false)
     }
 }
@@ -257,5 +259,34 @@ struct FlowLayout: Layout {
         }
         if !row.items.isEmpty { rows.append(row) }
         return rows
+    }
+}
+
+// MARK: - Cursor
+
+/// Shows the pointing-hand cursor while hovering, like links and buttons on the web.
+struct PointingHandCursor: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) {
+            content.pointerStyle(.link)
+        } else {
+            content.onHover { inside in
+                if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+            }
+        }
+    }
+}
+
+extension View {
+    func pointingHand() -> some View { modifier(PointingHandCursor()) }
+}
+
+/// Plain (unstyled) button that still shows the pointing-hand cursor and dims when pressed.
+struct PlainPointerButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .contentShape(Rectangle())
+            .pointingHand()
     }
 }

@@ -64,7 +64,7 @@ struct ModeSwitch: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PlainPointerButtonStyle())
                 .focusable(false)
             }
         }

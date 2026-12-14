@@ -95,7 +95,7 @@ struct TrajectoryChartView: View {
                                     .foregroundStyle(mode == m ? p.text : p.faint)
                                     .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(PlainPointerButtonStyle())
                             .focusable(false)
                         }
                     }

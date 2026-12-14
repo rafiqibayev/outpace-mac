@@ -81,7 +81,7 @@ struct EditDayView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PlainPointerButtonStyle())
             .focusable(false)
 
             if entry.output {
