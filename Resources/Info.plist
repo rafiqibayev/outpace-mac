@@ -12,6 +12,8 @@
 	<string>Outpace</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
+	<key>CFBundleIconName</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>app.outpace.mac</string>
 	<key>CFBundleInfoDictionaryVersion</key>

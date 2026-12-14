@@ -34,6 +34,19 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 rm -rf "$ICONSET"
+# Liquid Glass icon (macOS 26+) compiled from the Icon Composer file; AppIcon.icns stays as the fallback.
+ACT_OUT="$DIST/actool"
+mkdir -p "$ACT_OUT"
+if xcrun actool Resources/AppIcon.icon --compile "$ACT_OUT" --app-icon AppIcon \
+     --platform macosx --target-device mac --minimum-deployment-target 14.0 \
+     --output-partial-info-plist "$ACT_OUT/partial.plist" --output-format human-readable-text; then
+  [ -f "$ACT_OUT/Assets.car" ] && cp "$ACT_OUT/Assets.car" "$APP/Contents/Resources/"
+  [ -f "$ACT_OUT/AppIcon.icns" ] && cp "$ACT_OUT/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+  ls -la "$ACT_OUT"
+else
+  echo "warning: actool could not compile AppIcon.icon; using the flat AppIcon.icns"
+fi
+rm -rf "$ACT_OUT"
 
 echo "==> Ad-hoc signing"
 codesign --force --deep --sign - "$APP"
