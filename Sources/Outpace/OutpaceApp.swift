@@ -48,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct OutpaceCommands: Commands {
     @Environment(\.openWindow) private var openWindow
+    @AppStorage("showDayNumbers") private var showDayNumbers = true
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -68,6 +69,12 @@ struct OutpaceCommands: Commands {
             Button("Copy Data to Clipboard") { DataTransfer.copyToClipboard() }
             Divider()
             Button("Show Data in Finder") { DataTransfer.revealDataInFinder() }
+        }
+
+        CommandGroup(before: .toolbar) {
+            Toggle("Show Day Numbers", isOn: $showDayNumbers)
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+            Divider()
         }
 
         CommandMenu("Tracker") {

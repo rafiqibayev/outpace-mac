@@ -14,6 +14,7 @@ struct YearGridView: View {
     @State private var tracker = HoverTracker()
     /// Changes only when the cursor crosses into another day.
     @State private var hoveredDate: Date?
+    @AppStorage("showDayNumbers") private var showNumbers = true
 
     static let minLabelSize: CGFloat = 15
     /// Below this horizontal cell size, switch to the calendar layout.
@@ -28,15 +29,15 @@ struct YearGridView: View {
         let rows: [[Date]]
         let gridTop: CGFloat
 
+        /// The day under a point. The gaps between squares count as part of the
+        /// nearest day, so moving across the grid never "falls through".
         func date(at point: CGPoint) -> (date: Date, row: Int, col: Int)? {
             let step = cell + spacing
             let y = point.y - gridTop
-            guard point.x >= 0, y >= 0 else { return nil }
-            let col = Int(point.x / step)
-            let row = Int(y / step)
-            guard row < rows.count, col < rows[row].count else { return nil }
-            // Ignore the gaps between cells.
-            guard point.x - CGFloat(col) * step <= cell, y - CGFloat(row) * step <= cell else { return nil }
+            guard point.x >= -spacing, y >= -spacing, !rows.isEmpty else { return nil }
+            let row = min(max(Int((y + spacing / 2) / step), 0), rows.count - 1)
+            let col = min(max(Int((point.x + spacing / 2) / step), 0), rows[row].count - 1)
+            guard y <= CGFloat(rows.count) * step, point.x <= CGFloat(rows[row].count) * step else { return nil }
             return (rows[row][col], row, col)
         }
 
@@ -75,6 +76,13 @@ struct YearGridView: View {
         }
         .frame(width: width, height: geo.height, alignment: .topLeading)
         .contentShape(Rectangle())
+        .pointingHand()
+        .onTapGesture(coordinateSpace: .local) { point in
+            guard let hit = geo.date(at: point), Day.year(of: hit.date) == year else { return }
+            NSApp.keyWindow?.makeFirstResponder(nil)
+            let shipped = store.entry(Day.key(hit.date)).output
+            state.edit(hit.date, focusNote: NSEvent.modifierFlags.contains(.command) && shipped)
+        }
         .onContinuousHover(coordinateSpace: .local) { phase in
             switch phase {
             case .active(let point):
@@ -126,14 +134,9 @@ struct YearGridView: View {
             isToday: date == Day.today,
             config: store.config,
             size: size,
-            showLabel: size >= Self.minLabelSize,
+            showLabel: showNumbers && size >= Self.minLabelSize,
             isHovering: hovered,
-            palette: p,
-            onTap: { cmd in
-                NSApp.keyWindow?.makeFirstResponder(nil)
-                let shipped = store.entry(key).output
-                state.edit(date, focusNote: cmd && shipped)
-            }
+            palette: p
         )
         .frame(width: size, height: size)
     }
@@ -254,7 +257,6 @@ struct DayCellView: View {
     let showLabel: Bool
     let isHovering: Bool
     let palette: Palette
-    let onTap: (_ commandKey: Bool) -> Void
 
     @State private var pulse = false
 
@@ -334,11 +336,7 @@ struct DayCellView: View {
         .scaleEffect(isHovering ? 1.1 : 1)
         .zIndex(isHovering ? 1 : 0)
         .animation(.easeOut(duration: 0.1), value: isHovering)
-        .contentShape(Rectangle())
-        .pointingHand()
-        .onTapGesture {
-            onTap(NSEvent.modifierFlags.contains(.command))
-        }
+        .allowsHitTesting(false)
         .onAppear {
             if isToday {
                 withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { pulse = true }

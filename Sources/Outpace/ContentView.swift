@@ -224,6 +224,7 @@ struct ShortcutsView: View {
         ("← →", "Previous / next year"),
         ("T", "Change accent color"),
         ("G", "Goal / intensity view"),
+        ("⇧⌘N", "Show / hide day numbers"),
         ("⇧I", "Import data from file"),
         ("⇧E", "Copy data to clipboard"),
         ("⌘L", "Log today (anywhere)"),

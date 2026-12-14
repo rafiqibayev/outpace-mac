@@ -176,7 +176,7 @@ struct TrajectoryChartView: View {
                         .foregroundStyle(p.muted)
                 }
             }
-            .frame(height: 280)
+            .frame(height: 150)
             .overlay {
                 if series.points.isEmpty {
                     Caps("Nothing logged for \(String(state.year)) yet", size: 10)
