@@ -15,7 +15,7 @@ struct MenuBarView: View {
 
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                LogoView(theme: store.config.theme).frame(width: 18, height: 18)
+                LogoView(theme: store.config.theme).frame(width: 16, height: 16)
                 Text(Day.weekday(Day.today))
                     .font(Mono.font(13, .bold))
                 Spacer()

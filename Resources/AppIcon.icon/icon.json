@@ -1,23 +1,32 @@
 {
   "fill" : {
     "linear-gradient" : [
-      "srgb:0.70014,0.91619,0.99461,1.00000",
-      "srgb:0.78946,0.86626,0.92094,1.00000"
-    ]
+      "srgb:0.89522,0.95833,0.89371,1.00000",
+      "srgb:0.82885,0.99461,0.85222,1.00000"
+    ],
+    "orientation" : {
+      "start" : {
+        "x" : 0.5,
+        "y" : 1
+      },
+      "stop" : {
+        "x" : 0.5,
+        "y" : 0
+      }
+    }
   },
   "groups" : [
     {
       "layers" : [
         {
           "blend-mode" : "normal",
-          "fill" : "automatic",
-          "glass" : true,
+          "fill" : "none",
           "image-name" : "glyph.png",
           "name" : "glyph",
           "position" : {
-            "scale" : 0.73,
+            "scale" : 1.75,
             "translation-in-points" : [
-              0,
+              17,
               0
             ]
           }

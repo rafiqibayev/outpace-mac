@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         Appearance.apply(Appearance.current)
         KeyboardController.install()
+        DockIcon.install()
         NSApp.activate(ignoringOtherApps: true)
     }
 

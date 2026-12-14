@@ -209,7 +209,7 @@ struct TopBar: View {
 
         HStack(spacing: TopBar.itemSpacing) {
             HStack(spacing: 10) {
-                LogoView(theme: theme).frame(width: 26, height: 26)
+                LogoView(theme: theme).frame(width: 24, height: 24)
                 Text("OUTPACE")
                     .font(Mono.font(20, .heavy))
                     .tracking(-0.5)
